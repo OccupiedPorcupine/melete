@@ -10,3 +10,194 @@ theme(localStorage.theme === 'light')
 $('theme').onclick = () => theme(localStorage.theme !== 'light')
 $('menu').onclick = () => document.body.classList.toggle('closed')
 if (innerWidth <= 800) document.body.classList.add('closed')
+
+const id = () => crypto.randomUUID()
+const block = (type='text') => ({id:id(),type,text:'',children:[]})
+const request = req => new Promise((resolve,reject)=>{
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>reject(req.error)
+})
+const open = indexedDB.open('melete',1)
+open.onupgradeneeded=()=>{
+  open.result.createObjectStore('notes',{keyPath:'id'})
+  open.result.createObjectStore('images')
+}
+const db=await request(open)
+const notes=await request(db.transaction('notes').objectStore('notes').getAll())
+let note,mode='write',selected,serial=0
+const unsaved=new Map(), urls=new Map()
+function save(){
+  const revision=++serial
+  note.updated=Date.now()
+  $('status').textContent='Saving…'
+  const tx=db.transaction(['notes','images'],'readwrite')
+  const pending=[...unsaved]
+  for(const [key,file] of pending)tx.objectStore('images').put(file,key)
+  tx.objectStore('notes').put(note)
+  tx.oncomplete=()=>{
+    for(const [key] of pending)unsaved.delete(key)
+    if(serial===revision)$('status').textContent='Saved locally'
+  }
+  tx.onabort=()=>{$('status').textContent='Save failed · keep tab open'}
+}
+function button(name,action){
+  const b=document.createElement('button')
+  b.textContent=name
+  b.onclick=action
+  return b
+}
+function library(){
+  $('list').replaceChildren()
+  const q=$('search').value.toLowerCase()
+  for(const n of [...notes].sort((a,b)=>b.updated-a.updated)){
+    if(!n.title.toLowerCase().includes(q))continue
+    const b=button(n.title||'Untitled',()=>show(n))
+    b.classList.toggle('active',n===note)
+    $('list').append(b)
+  }
+}
+function fit(el){
+  el.style.height='auto'
+  el.style.height=el.scrollHeight+'px'
+}
+function resize(){document.querySelectorAll('textarea').forEach(fit)}
+new ResizeObserver(resize).observe($('blocks').parentElement)
+function locate(key,list=note.blocks){
+  for(const [i,b] of list.entries()){
+    if(b.id===key)return {b,i,list}
+    const match=locate(key,b.children)
+    if(match)return match
+  }
+}
+function focusBlock(key){
+  document.getElementById(key)?.querySelector('textarea')?.focus()
+}
+function insert(type,files=[]){
+  const current=locate(selected)
+  let list=current?.list||note.blocks
+  let at=current?current.i+1:list.length
+  if(type==='chapter'){
+    list=note.blocks
+    at=list.length
+  }else if(current?.b.type==='heading'&&type!=='sibling'){
+    current.b.folded=false
+    list=current.b.children
+    at=list.length
+  }
+  const target=block(['chapter','section'].includes(type)?'heading':'text')
+  const pictures=files.map(file=>{
+    const image=block('image')
+    unsaved.set(image.id,file)
+    return image
+  })
+  list.splice(at,0,...pictures,target)
+  save();render();focusBlock(target.id)
+}
+async function picture(b,container){
+  const img=document.createElement('img')
+  img.alt='Pasted image'
+  container.append(img)
+  const file=unsaved.get(b.id)||await request(db.transaction('images').objectStore('images').get(b.id))
+  if(!file||!container.isConnected)return
+  if(!urls.has(b.id))urls.set(b.id,URL.createObjectURL(file))
+  img.src=urls.get(b.id)
+}
+function paint(list,parent,depth=0){
+  for(const b of list){
+    const el=document.createElement('div')
+    parent.append(el)
+    el.className='unit '+b.type
+    el.id=b.id
+    if(b.type==='image')picture(b,el)
+    if(['text','heading'].includes(b.type)){
+      const field=document.createElement('textarea')
+      field.rows=1
+      field.readOnly=mode!=='write'
+      field.value=b.text
+      field.placeholder=b.type==='heading'?'Heading':'Write a thought…'
+      field.setAttribute('aria-label',field.placeholder)
+      field.onfocus=()=>{selected=b.id}
+      field.oninput=()=>{b.text=field.value;fit(field);save()}
+      field.onkeydown=e=>{
+        if(mode!=='write'||e.isComposing)return
+        if(e.key==='Enter'&&!e.shiftKey){
+          e.preventDefault()
+          const rest=field.value.slice(field.selectionEnd)
+          b.text=field.value.slice(0,field.selectionStart)
+          const next=block()
+          next.text=rest
+          if(b.type==='heading'){b.folded=false;b.children.unshift(next)}
+          else list.splice(list.indexOf(b)+1,0,next)
+          save();render();focusBlock(next.id)
+        }
+      }
+      el.append(field)
+      if(b.type==='heading'){
+        const link=button(b.text||'Heading',()=>el.scrollIntoView())
+        link.style.paddingLeft=(10+depth*12)+'px'
+        $('outline').append(link)
+        field.addEventListener('input',()=>link.textContent=b.text||'Heading')
+        const toggle=button(b.folded?'›':'⌄',()=>{b.folded=!b.folded;save();render()})
+        toggle.className='fold'
+        toggle.setAttribute('aria-label','Toggle section')
+        el.append(toggle)
+      }
+    }
+    if(!b.folded||mode==='arrange')paint(b.children,el,depth+1)
+  }
+}
+function render(){
+  $('blocks').replaceChildren()
+  $('outline').replaceChildren()
+  $('title').value=note.title
+  $('title').readOnly=mode!=='write'
+  paint(note.blocks,$('blocks'))
+  resize();library()
+}
+function switchMode(value){
+  mode=value
+  for(const b of document.querySelectorAll('[data-mode]')){
+    b.setAttribute('aria-pressed',b.dataset.mode===value)
+    document.body.classList.toggle(b.dataset.mode,b.dataset.mode===value)
+  }
+  render()
+}
+function show(n){
+  for(const url of urls.values())URL.revokeObjectURL(url)
+  urls.clear()
+  selected=null
+  note=n
+  localStorage.last=n.id
+  if(innerWidth<=800)document.body.classList.add('closed')
+  switchMode('write')
+  scrollTo(0,0)
+}
+function create(){
+  const n={id:id(),title:'',blocks:[block()],updated:Date.now()}
+  notes.push(n);$('search').value='';show(n);save();$('title').focus()
+}
+$('new').onclick=create
+$('search').oninput=library
+$('title').oninput=()=>{note.title=$('title').value;fit($('title'));save();library()}
+$('title').onfocus=()=>{selected=null}
+$('title').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&mode==='write'){
+    e.preventDefault()
+    if(!note.blocks[0]||note.blocks[0].type==='image')insert('text')
+    else focusBlock(note.blocks[0].id)
+  }
+}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode)
+for(const name of ['chapter','section','text'])$(name).onclick=()=>insert(name)
+$('photo').onclick=()=>$('file').click()
+function addPhotos(files){
+  const images=[...files].filter(f=>f.type.startsWith('image/'))
+  if(mode!=='write'||!images.length)return false
+  insert('text',images)
+  return true
+}
+$('file').onchange=e=>{addPhotos(e.target.files);e.target.value=''}
+document.addEventListener('paste',e=>{if(addPhotos(e.clipboardData.files))e.preventDefault()})
+$('status').textContent='Local only'
+if(notes.length)show(notes.find(n=>n.id===localStorage.last)||notes[0])
+else create()
