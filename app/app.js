@@ -24,7 +24,7 @@ open.onupgradeneeded=()=>{
 }
 const db=await request(open)
 const notes=await request(db.transaction('notes').objectStore('notes').getAll())
-let note,mode='write',selected,serial=0
+let previous,note,mode='write',selected,serial=0
 const unsaved=new Map(), urls=new Map()
 function save(){
   const revision=++serial
@@ -84,6 +84,8 @@ function insert(type,files=[]){
     list=current.b.children
     at=list.length
   }
+  const row=document.getElementById(selected)?.closest('.pair')
+  if(row&&type!=='chapter'){const parent=locate(row.id);list=parent.list;at=parent.i+1}
   const target=block(['chapter','section'].includes(type)?'heading':'text')
   const pictures=files.map(file=>{
     const image=block('image')
@@ -127,7 +129,10 @@ function paint(list,parent,depth=0){
           const next=block()
           next.text=rest
           if(b.type==='heading'){b.folded=false;b.children.unshift(next)}
-          else list.splice(list.indexOf(b)+1,0,next)
+          else if(el.closest('.pair')){
+            const row=locate(el.closest('.pair').id)
+            row.list.splice(row.i+1,0,next)
+          }else list.splice(list.indexOf(b)+1,0,next)
           save();render();focusBlock(next.id)
         }
       }
@@ -143,6 +148,7 @@ function paint(list,parent,depth=0){
         el.append(toggle)
       }
     }
+    if(mode==='arrange')handles(el,b,list)
     if(!b.folded||mode==='arrange')paint(b.children,el,depth+1)
   }
 }
@@ -155,6 +161,7 @@ function render(){
   resize();library()
 }
 function switchMode(value){
+  previous=null;$('undo').disabled=true
   mode=value
   for(const b of document.querySelectorAll('[data-mode]')){
     b.setAttribute('aria-pressed',b.dataset.mode===value)
@@ -201,3 +208,99 @@ document.addEventListener('paste',e=>{if(addPhotos(e.clipboardData.files))e.prev
 $('status').textContent='Local only'
 if(notes.length)show(notes.find(n=>n.id===localStorage.last)||notes[0])
 else create()
+
+// Keep layout changes atomic. A two-column row has exactly two children.
+function normalize(list){
+  for(let i=list.length-1;i>=0;i--){
+    const node=list[i]
+    normalize(node.children)
+    if(node.type==='pair'&&node.children.length<2)list.splice(i,1,...node.children)
+  }
+}
+function arrange(change){
+  const snapshot=structuredClone(note.blocks)
+  change()
+  normalize(note.blocks)
+  if(!note.blocks.length)note.blocks.push(block())
+  previous=snapshot
+  $('undo').disabled=false
+  save();render()
+}
+function move(key,target,kind){
+  const from=locate(key)
+  if(!from||key===target||locate(target,from.b.children))return
+  arrange(()=>{
+    from.list.splice(from.i,1)
+    const to=locate(target)
+    if(kind==='inside')to.b.children.push(from.b)
+    else if(kind==='left'||kind==='right'){
+      const pair=block('pair')
+      pair.children=kind==='left'?[from.b,to.b]:[to.b,from.b]
+      to.list.splice(to.i,1,pair)
+    }else to.list.splice(to.i+(kind==='after'?1:0),0,from.b)
+  })
+}
+let gesture
+function clearGuide(){
+  if(gesture?.dest)gesture.dest.classList.remove(gesture.kind)
+}
+function guide(x,y){
+  clearGuide()
+  const src=gesture.el
+  let dest=document.elementFromPoint(x,y)?.closest('.unit')
+  gesture.dest=null
+  if(!dest||src.contains(dest))return
+  const row=dest.parentElement.closest('.pair')
+  if(row)dest=row
+  if(src.contains(dest))return
+  const rect=dest.getBoundingClientRect(),ratio=(x-rect.left)/rect.width
+  let kind=y<rect.top+rect.height/2?'before':'after'
+  if(!dest.contains(src)&&!dest.matches('.pair')&&!src.matches('.pair')&&innerWidth>800&&(ratio<.22||ratio>.78)){
+    kind=ratio<.22?'left':'right'
+  }else if(dest.matches('.heading')&&y>rect.top+10&&y<rect.top+45)kind='inside'
+  gesture.dest=dest;gesture.kind=kind;dest.classList.add(kind)
+}
+function scrollNearEdge(){
+  if(!gesture)return
+  const {x,y}=gesture
+  const delta=y<95?-12:y>innerHeight-55?12:0
+  if(delta){scrollBy(0,delta);guide(x,y)}
+  requestAnimationFrame(scrollNearEdge)
+}
+function handles(el,b,list){
+  const grip=button('⠿',()=>{})
+  grip.className='grip'
+  grip.setAttribute('aria-label','Drag block')
+  el.append(grip)
+  grip.onpointerdown=e=>{
+    if(e.button!==0||gesture)return
+    e.preventDefault()
+    grip.setPointerCapture(e.pointerId)
+    gesture={el,x:e.clientX,y:e.clientY}
+    scrollNearEdge()
+  }
+  grip.onpointermove=e=>{
+    if(gesture?.el!==el)return
+    gesture.x=e.clientX;gesture.y=e.clientY;guide(e.clientX,e.clientY)
+  }
+  grip.onpointerup=()=>{
+    if(!gesture)return
+    const {dest,kind}=gesture
+    clearGuide();gesture=null
+    if(dest)move(b.id,dest.id,kind)
+  }
+  grip.onlostpointercapture=()=>{clearGuide();gesture=null}
+  const controls=document.createElement('div')
+  controls.className='actions'
+  const index=list.indexOf(b)
+  if(index>0)controls.append(button('↑',()=>move(b.id,list[index-1].id,'before')))
+  if(index<list.length-1)controls.append(button('↓',()=>move(b.id,list[index+1].id,'after')))
+  if(b.type==='pair')controls.append(button('Stack',()=>arrange(()=>list.splice(index,1,...b.children))))
+  else controls.append(button('Remove',()=>arrange(()=>list.splice(index,1))))
+  el.append(controls)
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){clearGuide();gesture=null}})
+$('undo').onclick=()=>{
+  if(!previous)return
+  note.blocks=previous;previous=null;$('undo').disabled=true;save();render()
+}

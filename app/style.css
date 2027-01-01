@@ -39,3 +39,4 @@ img{display:block;max-width:100%;max-height:72vh;margin:auto}
 .right:after{inset:0 0 0 50%}
 .closed aside{display:none}.closed main{margin-left:0}
 @media(max-width:800px){main{margin:0;padding:0 17px 35vh 39px}aside{box-shadow:10px 0 50px #0005}body:not(.closed) #menu{position:fixed;left:250px;background:var(--hover)}.pair{display:block}header{gap:0}header button{padding:6px}#status{font-size:10px}article{margin-top:30px}}
+.pair>.actions{grid-column:1/-1}.arrange .pair{padding-top:38px;row-gap:8px;border-top:1px solid var(--rule)}.arrange .pair>.actions{position:absolute;top:0}.arrange textarea{pointer-events:none}.arrange .heading{border-top:1px dashed var(--rule);padding-top:6px}
