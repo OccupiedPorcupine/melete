@@ -120,22 +120,63 @@ function paint(list,parent,depth=0){
       field.setAttribute('aria-label',field.placeholder)
       field.onfocus=()=>{selected=b.id}
       field.oninput=()=>{b.text=field.value;fit(field);save()}
-      field.onkeydown=e=>{
+      function editKey(e,key,newBlock=false){
         if(mode!=='write'||e.isComposing)return
-        if(e.key==='Enter'&&!e.shiftKey){
+        const value=field.value,start=field.selectionStart,end=field.selectionEnd
+        const offset=value.slice(0,start).lastIndexOf('\n')+1
+        const line=value.slice(offset,start)
+        function replace(from,to,content){
           e.preventDefault()
-          const rest=field.value.slice(field.selectionEnd)
-          b.text=field.value.slice(0,field.selectionStart)
+          field.setRangeText(content,from,to,'end')
+          field.oninput()
+        }
+        if((key==='Backspace'||key==='Delete')&&!value.length){
+          e.preventDefault()
+          const fields=[...document.querySelectorAll('#blocks textarea')]
+          const index=fields.indexOf(field)
+          const neighbor=fields[index-1]||fields[index+1]
+          const nextId=neighbor?.parentElement.id
+          list.splice(list.indexOf(b),1,...b.children)
+          normalize(note.blocks)
+          save();render()
+          if(nextId&&document.getElementById(nextId)?.querySelector('textarea'))focusBlock(nextId)
+          else $('title').focus()
+          return
+        }
+        if(key==='Enter'&&newBlock){
+          e.preventDefault()
+          b.text=value.slice(0,start)
           const next=block()
-          next.text=rest
+          next.text=value.slice(end)
           if(b.type==='heading'){b.folded=false;b.children.unshift(next)}
           else if(el.closest('.pair')){
             const row=locate(el.closest('.pair').id)
             row.list.splice(row.i+1,0,next)
           }else list.splice(list.indexOf(b)+1,0,next)
           save();render();focusBlock(next.id)
+          return
+        }
+        if(key==='Enter'&&!e.shiftKey){
+          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|•) (.*)$/)
+          if(!item)return
+          if(!item[3]&&(end===value.length||value[end]==='\n'))replace(offset,end,'')
+          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+'.':'•')+' ')
         }
       }
+      field.onkeydown=e=>editKey(e,e.key,e.metaKey||e.ctrlKey)
+      field.onbeforeinput=e=>{
+        if(!e.cancelable)return
+        if(e.inputType==='insertLineBreak')editKey(e,'Enter')
+        if(e.inputType==='deleteContentBackward')editKey(e,'Backspace')
+      }
+      field.addEventListener('input',e=>{
+        if(e.isComposing||e.data!==' ')return
+        const end=field.selectionStart
+        if(/(^|\n)[ \t]*[-*] $/.test(field.value.slice(0,end))){
+          field.setRangeText('• ',end-2,end,'end')
+          field.oninput()
+        }
+      })
       el.append(field)
       if(b.type==='heading'){
         const link=button(b.text||'Heading',()=>el.scrollIntoView())
@@ -190,7 +231,7 @@ $('title').onfocus=()=>{selected=null}
 $('title').onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing&&mode==='write'){
     e.preventDefault()
-    if(!note.blocks[0]||note.blocks[0].type==='image')insert('text')
+    if(!note.blocks[0]||!document.getElementById(note.blocks[0].id)?.querySelector('textarea'))insert('text')
     else focusBlock(note.blocks[0].id)
   }
 }
