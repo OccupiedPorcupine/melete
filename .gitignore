@@ -1,0 +1,9 @@
+/*
+!/.gitignore
+!/app/
+!/tests/
+!/DEVELOPMENT.md
+**/.env*
+**/node_modules/
+**/*.sqlite*
+**/.DS_Store
