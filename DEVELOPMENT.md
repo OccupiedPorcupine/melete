@@ -15,3 +15,7 @@ Increment the shell cache version in app/sw.js whenever shipped shell files chan
 Enter inserts a line. Command+Enter (Control+Enter on other keyboards) splits the block. Start a line with a dash or asterisk and a space for bullets, or a number followed by a period and a space for numbering. Enter on a blank list item ends the list. Backspace or Delete on an empty block removes it, retaining children.
 
 Notes lists every note. Files starts in the active note’s folder. Choose + Folder to create and enter a folder. The plus button by Melete creates a note in the current folder. To move a note, open it, navigate to its destination and choose Move here. Use the up arrow to reach the parent folder. On desktop drag the divider, focus it and use arrow keys, or double-click it to reset.
+
+### Updating a cached installation
+
+Return to the same browser profile and origin. For example, localhost and 127.0.0.1 have separate libraries even on the same port. Never clear site data to fix an outdated interface. With the server online, refresh, wait until edits have saved and refresh once more after the new worker activates. Close older tabs at that origin if they block a database upgrade. Newer releases show a refresh action when an update takes control. A fresh shell replaces only obsolete Melete shell caches. It does not delete IndexedDB.

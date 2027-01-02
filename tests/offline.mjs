@@ -1,10 +1,19 @@
 import {spawn} from 'node:child_process'
-import {mkdtempSync} from 'node:fs'
+import {mkdtempSync,cpSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
-const web=spawn('python3',['-m','http.server','18432','--bind','127.0.0.1','--directory','app'])
+const site=mkdtempSync(tmpdir()+'/melete-shell-')
+cpSync('app',site,{recursive:true})
+// Simulate a stale, cache-first release in an isolated profile.
+writeFileSync(site+'/sw.js',`
+self.oninstall=e=>e.waitUntil(caches.open('melete-shell-1').then(c=>c.addAll(['./','app.js'])))
+self.onactivate=e=>e.waitUntil(clients.claim())
+self.onfetch=e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))
+`)
+writeFileSync(site+'/index.html','<title>Legacy shell</title><script>navigator.serviceWorker.register("./sw.js")</script>')
+const web=spawn('python3',['-m','http.server','18432','--bind','127.0.0.1','--directory',site])
 const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1400,1100','--disable-background-networking','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+mkdtempSync(tmpdir()+'/melete-'),'about:blank'])
 try{
 let port=await new Promise(resolve=>chrome.stderr.on('data',data=>{let m=String(data).match(/DevTools listening on ws:\/\/127.0.0.1:(\d+)/);if(m)resolve(m[1])}))
@@ -36,7 +45,16 @@ await old.evaljs(`new Promise((resolve,reject)=>{
  req.onerror=()=>reject(req.error)
 })`)
 await old.close()
+const stale=await tab()
+assert.equal(await stale.evaljs('document.title'),'Legacy shell')
+assert(await stale.evaljs('!!navigator.serviceWorker.controller'))
+cpSync('app',site,{recursive:true})
+await stale.evaljs('navigator.serviceWorker.ready.then(reg=>reg.update()).then(()=>true)')
+for(let i=0;i<60&&await stale.evaljs("caches.has('melete-shell-1')");i++)await sleep(100)
+assert.equal(await stale.evaljs("caches.has('melete-shell-1')"),false)
+assert.equal(await stale.evaljs('document.title'),'Legacy shell')
 let t=await tab()
+await stale.close()
 assert.equal(await t.evaljs("document.querySelector('.text textarea').value"),'Before upgrade')
 await t.evaljs("document.querySelector('#new').click()")
 console.log(await t.evaljs('document.body.innerText.slice(0,200)'))

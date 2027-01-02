@@ -1,7 +1,19 @@
 const $ = id => document.getElementById(id)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {
-  $('status').textContent = 'Offline cache unavailable'
-})
+if ('serviceWorker' in navigator) {
+  const worker=navigator.serviceWorker
+  const controlled=!!worker.controller
+  worker.addEventListener('controllerchange',()=>{
+    if(controlled)$('refreshApp').hidden=false
+  })
+  $('refreshApp').onclick=()=>{
+    if($('status').textContent==='Saved locally'||$('status').textContent==='Local only')location.reload()
+  }
+  worker.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+    const check=()=>registration.update().catch(()=>{})
+    window.addEventListener('online',check)
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})
+  }).catch(()=>{$('status').textContent='Offline cache unavailable'})
+}
 function theme(light) {
   document.body.classList.toggle('light', light)
   localStorage.theme = light ? 'light' : 'dark'
