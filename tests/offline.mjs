@@ -249,6 +249,30 @@ document.querySelector('#search').value='Smoke'
 document.querySelector('#search').dispatchEvent(new Event('input'))
 document.querySelector('#list .active').click()`)
 assert.equal(await activePath(),'Library / Archive / Course / Week 1')
+const find=query=>t.evaljs(`(()=>{
+ const field=document.querySelector('#search')
+ field.value='${query}'
+ field.dispatchEvent(new Event('input'))
+ return [...document.querySelectorAll('#list .noteRow')].map(row=>[row.querySelector('button').firstChild.textContent,row.querySelector('mark')?.textContent])
+})()`)
+assert.deepEqual(await find('smoke'),[['Smoke test',null]])
+assert.deepEqual(await find('LINE  cap'),[['Smoke test','line cap']])
+assert.deepEqual(await find('nothing here'),[])
+assert.deepEqual(await find('before upgrade'),[['Legacy','Before upgrade']])
+const stored=()=>t.evaljs(`new Promise(resolve=>{
+ indexedDB.open('melete').onsuccess=e=>{
+   const read=e.target.result.transaction('notes').objectStore('notes').getAll()
+   read.onsuccess=()=>{e.target.result.close();resolve(JSON.stringify(read.result))}
+ }
+})`)
+const unopened=await stored()
+await t.evaljs("document.querySelector('#list .noteRow button').click()")
+assert.deepEqual(await t.evaljs("[document.querySelector('#title').value,document.querySelector('.found textarea').value,document.querySelector('#search').value]"),['Legacy','Before upgrade',''])
+await find('caption')
+await t.evaljs("document.querySelector('#list .noteRow button').click()")
+assert.equal(await t.evaljs("document.querySelector('.found .mixed').textContent"),'Offline caption text')
+await sleep(100)
+assert.equal(await stored(),unopened)
 await dragLibrary('Course','Library')
 assert.equal(await activePath(),'Library / Course / Week 1')
 await t.evaljs(`document.querySelector('.folder').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))`)

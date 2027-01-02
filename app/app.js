@@ -2,6 +2,7 @@ import {expandPanel} from './panels.js'
 import {renderOutline,updateOutline} from './outline.js'
 import {bindActions} from './actions.js'
 import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
+import {searchNotes} from './search.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
   const worker=navigator.serviceWorker
@@ -353,10 +354,25 @@ async function renameItem(item,folder,input){
     }
   })
 }
-function noteRow(n,visible){
+function noteRow(n,visible,hit){
   const row=document.createElement('div')
   row.className='noteRow'
-  const b=button(n.title||'Untitled',()=>openNote(n))
+  const b=button(n.title||'Untitled',()=>{
+    openNote(n)
+    if(hit){
+      const found=document.getElementById(hit.block)
+      found?.scrollIntoView()
+      found?.classList.add('found')
+    }
+  })
+  if(hit){
+    const excerpt=document.createElement('span')
+    const mark=document.createElement('mark')
+    excerpt.className='excerpt'
+    mark.textContent=hit.excerpt[1]
+    excerpt.append(hit.excerpt[0],mark,hit.excerpt[2])
+    b.append(excerpt)
+  }
   b.title=path(n.folder)
   b.classList.toggle('active',n===note)
   draggable(b,n)
@@ -459,7 +475,7 @@ function library(){
   $('moveStatus').textContent=''
   renderRecent()
   $('list').replaceChildren()
-  const q=$('search').value.trim().toLowerCase()
+  const q=$('search').value.trim()
   $('path').textContent=path(current)
   $('new').title='New note in '+path(current)
   $('addFolder').title='New folder in '+path(current)
@@ -468,9 +484,11 @@ function library(){
   $('up').disabled=!current
   $('move').disabled=(note.folder||'')===current
   $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
-  const visible=orderedNotes().filter(n=>n.title.toLowerCase().includes(q))
+  const {titles:visible,inside}=searchNotes(orderedNotes(),q)
   if(q){
     for(const n of visible)$('list').append(noteRow(n,visible))
+    const matches=inside.map(hit=>hit.note)
+    for(const hit of inside)$('list').append(noteRow(hit.note,matches,hit))
   }else{
     const groups=new Map()
     function group(key){

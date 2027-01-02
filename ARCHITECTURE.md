@@ -20,6 +20,7 @@ flowchart LR
 | [index.html](app/index.html) and [style.css](app/style.css) | App shell, light and dark themes, desktop sidebar, phone drawer and mode-specific controls |
 | [app.js](app/app.js) | Library, IndexedDB, note tree, editing commands, drag targets and rendering |
 | [inline.js](app/inline.js) | Convert a mixed Body selection to ordered text and image references, and restore the caret |
+| [search.js](app/search.js) | Match titles and block text in memory and build plain-text excerpts. No DOM access or stored index. |
 | [sw.js](app/sw.js) | Install static files as a single shell, activate a complete replacement and discard only old Melete shell caches |
 | [offline.mjs](tests/offline.mjs) | Disposable Chrome profile and loopback server for migration and offline checks |
 

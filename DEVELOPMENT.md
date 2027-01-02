@@ -8,11 +8,15 @@ Select Write and create a chapter. Press Enter in a chapter to create a section.
 
 Run `node tests/offline.mjs` from the project root on macOS with Chrome, Node 25 and Python 3. The smoke test uses a temporary Chrome profile and local port 18432. It simulates paste and layout handlers, closes the tab and reopens the notebook after stopping the server.
 
+Run `node tests/search.mjs` for the search checks. It needs only Node.
+
 Increment the shell cache version in app/sw.js whenever shipped shell files change.
 
 ### Writing and organizing
 
 In a Body, Enter inserts a line. Command+Enter (Control+Enter on other keyboards) splits the block. In a text-only Body, start a line with a dash or asterisk and a space for bullets, or a number followed by a period and a space for numbering. Enter on a blank list item ends the list. Backspace or Delete on an empty block removes it, retaining children.
+
+Find a note searches titles, headings and body text. Title matches come first. Matches inside a note show an excerpt and open at that block, or at its folded heading.
 
 Notes lists every note. Files starts in the active note’s folder. Choose + Folder to create and enter a folder. Choose + Note in Files to create a note in the current folder. Choose the ellipsis next to a note to reorder it or move it to any folder. Desktop users can drag notes to a folder or between notes. To move a note, open it, navigate to its destination and choose Move here. Use the up arrow to reach the parent folder. On desktop drag the divider, focus it and use arrow keys, or double-click it to reset.
 
