@@ -530,6 +530,7 @@ async function picture(key,container){
   img.alt='Pasted image'
   img.draggable=false
   container.append(img)
+  if(urls.has(key)){img.src=urls.get(key);return}
   const file=unsaved.get(key)||await request(db.transaction('images').objectStore('images').get(key))
   if(!file||!container.isConnected)return
   if(!urls.has(key))urls.set(key,URL.createObjectURL(file))
@@ -697,7 +698,7 @@ function paint(list,parent,depth=0){
       if(b.type==='heading'){
         const link=button(b.text||'Heading',()=>el.scrollIntoView())
         link.style.paddingLeft=(10+depth*12)+'px'
-        $('outline').append(link)
+        if(!parent.closest('#layoutPreview'))$('outline').append(link)
         field.addEventListener('input',()=>link.textContent=b.text||'Heading')
         const toggle=button(b.folded?'›':'⌄',()=>{b.folded=!b.folded;save();render()})
         toggle.className='fold'
@@ -798,32 +799,58 @@ function arrange(change){
   if(!note.blocks.length)note.blocks.push(block())
   save();render()
 }
+function relocate(blocks,key,target,kind){
+  const from=locate(key,blocks)
+  from.list.splice(from.i,1)
+  const to=locate(target,blocks)
+  if(from.b.type==='heading')delete from.b.section
+  if(kind==='inside')to.b.children.push(from.b)
+  else if(kind==='left'||kind==='right'){
+    const pair=block('pair')
+    pair.children=kind==='left'?[from.b,to.b]:[to.b,from.b]
+    to.list.splice(to.i,1,pair)
+  }else to.list.splice(to.i+(kind==='after'?1:0),0,from.b)
+}
 function move(key,target,kind){
   const from=locate(key)
   if(!from||key===target||locate(target,from.b.children))return
-  arrange(()=>{
-    from.list.splice(from.i,1)
-    const to=locate(target)
-    if(from.b.type==='heading')delete from.b.section
-    if(kind==='inside')to.b.children.push(from.b)
-    else if(kind==='left'||kind==='right'){
-      const pair=block('pair')
-      pair.children=kind==='left'?[from.b,to.b]:[to.b,from.b]
-      to.list.splice(to.i,1,pair)
-    }else to.list.splice(to.i+(kind==='after'?1:0),0,from.b)
-  })
+  arrange(()=>relocate(note.blocks,key,target,kind))
 }
 let gesture
 function clearGuide(){
-  if(gesture?.dest)gesture.dest.classList.remove(gesture.kind)
+  $('layoutPreview')?.remove()
+  $('blocks').classList.remove('previewing')
   $('dropHint').hidden=true
+  if(gesture)gesture.dest=null
+}
+// Hit-test the stationary original so reflow cannot toggle the target under the pointer.
+function preview(dest,kind){
+  if(gesture.dest===dest&&gesture.kind===kind)return
+  clearGuide()
+  if(!dest)return
+  gesture.dest=dest
+  gesture.kind=kind
+  const blocks=structuredClone(note.blocks)
+  relocate(blocks,gesture.el.id,dest.id,kind)
+  normalize(blocks)
+  const layer=document.createElement('div')
+  layer.id='layoutPreview'
+  layer.inert=true
+  const original=$('blocks')
+  original.after(layer)
+  layer.style.top=original.offsetTop+'px'
+  paint(blocks,layer)
+  for(const unit of layer.querySelectorAll('.unit')){
+    if(unit.id===gesture.el.id)unit.classList.add('landing')
+    unit.removeAttribute('id')
+  }
+  for(const field of layer.querySelectorAll('textarea'))fit(field)
+  original.classList.add('previewing')
 }
 function guide(x,y){
-  clearGuide()
   const src=gesture.el
   const hit=document.elementFromPoint(x,y)
-  gesture.dest=null
-  if(!hit?.closest('#blocks'))return
+  if(!hit?.closest('#blocks'))return clearGuide()
   let dest=hit.closest('.unit')
   // Between blocks, prefer the nearest sibling boundary over the enclosing section.
   if(!dest||dest.matches('.heading')&&y>dest.querySelector('textarea,input,.mixed').getBoundingClientRect().bottom){
@@ -835,10 +862,10 @@ function guide(x,y){
     const nearest=siblings.sort((a,b)=>distance(a)-distance(b))[0]
     if(nearest&&distance(nearest)<22)dest=nearest
   }
-  if(!dest||src.contains(dest))return
+  if(!dest||src.contains(dest))return clearGuide()
   const row=dest.parentElement.closest('.pair')
   if(row)dest=row
-  if(src.contains(dest))return
+  if(src.contains(dest))return clearGuide()
   const rect=dest.getBoundingClientRect(),ratio=(x-rect.left)/rect.width
   let kind=y<rect.top+rect.height/2?'before':'after'
   const within=y>=rect.top&&y<=rect.bottom
@@ -847,7 +874,7 @@ function guide(x,y){
   }else if(dest.matches('.heading')&&y>rect.top+9&&y<dest.querySelector('textarea,input,.mixed').getBoundingClientRect().bottom+4){
     kind='inside'
   }
-  gesture.dest=dest;gesture.kind=kind;dest.classList.add(kind)
+  preview(dest,kind)
   const hint=$('dropHint')
   const field=dest.querySelector('textarea,input,.mixed')
   const name=(field?.value??field?.textContent??'').trim().slice(0,36)||dest.classList[1]
@@ -881,10 +908,13 @@ function handles(el,b,list){
   grip.onpointerup=()=>{
     if(!gesture)return
     const {dest,kind}=gesture
-    clearGuide();gesture=null
+    el.classList.remove('dragging');clearGuide();gesture=null
     if(dest)move(b.id,dest.id,kind)
   }
-  grip.onlostpointercapture=()=>{el.classList.remove('dragging');clearGuide();gesture=null}
+  grip.onpointercancel=grip.onlostpointercapture=()=>{
+    if(gesture?.el!==el)return
+    el.classList.remove('dragging');clearGuide();gesture=null
+  }
   const controls=document.createElement('div')
   controls.className='actions'
   const parent=el.parentElement

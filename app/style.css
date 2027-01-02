@@ -110,3 +110,9 @@ aside #list .folderRow button:last-child{width:32px;text-align:center}
 .branch{margin-left:15px;border-left:1px solid var(--rule);padding-left:3px}
 .branch:empty,.branch:not(:has(button)){padding:5px 10px;font-size:12px}
 aside button.inside{background:var(--hover);color:var(--accent)}
+
+.arrange article{position:relative}
+#blocks.previewing{opacity:0}
+#layoutPreview{position:absolute;left:0;right:0;pointer-events:none;display:flow-root}
+#layoutPreview>.unit:first-child{margin-top:0}
+#layoutPreview .landing{outline:1px dashed var(--accent);outline-offset:4px;border-radius:4px;background:color-mix(in srgb,var(--accent) 7%,transparent)}

@@ -47,7 +47,11 @@ Every block has a stable ID and an ordered children array. Moving a heading move
 - Enter in a chapter creates a section. Enter in a named section creates a Body. Enter in an empty section keeps its ID, converts it to a Body and promotes any existing children. Deleting an empty heading also preserves descendants.
 - A Body is stored as type `text`. Enter keeps writing in the same block. Command or Control plus Enter splits at the selection. A split of a direct column child puts the new Body after the row.
 - Text-only bodies use a textarea. A body with images uses a plain-text editable surface. Its ordered `parts` array is authoritative. The `text` field contains the concatenated text. List shortcuts currently apply to text-only bodies. Rich-text marks remain [future work](https://github.com/OccupiedPorcupine/melete/issues/4).
-- Arrange shows parent guides, insertion hints, and named icon controls for sibling order, nesting, outdenting, stacking and removal. Nest targets a preceding heading. Outdent moves the subtree after its parent. A parent with children requires confirmation to delete. Undo restores one arrangement while in this mode. This is not revision history.
+- Arrange shows parent guides, insertion hints, and named icon controls for sibling order, nesting, outdenting, stacking and removal. Nest targets a preceding heading. Outdent moves the subtree after its parent. A parent with children requires confirmation to delete. Drag previews apply the same move to a temporary block tree. The original remains the hit target until release. Cancellation discards the preview without saving.
+
+### Session history
+
+Command or Control + Z undoes edits across modes. Add Shift to redo. The session holds up to 80 changes, grouping consecutive typing in the same field within 750 ms. Each entry stores the affected note or folder or the sidebar order. Image data stays in IndexedDB. Replaying a change saves its result locally. A new edit clears redo. Reloading clears the history stacks. Navigation and preferences stay separate. This single-tab mechanism does not resolve concurrent edits or replace revision backups.
 
 ### Example of a stored body
 

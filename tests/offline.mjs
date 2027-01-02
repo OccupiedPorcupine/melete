@@ -131,8 +131,24 @@ const hierarchy=await t.evaljs(`(()=>{
  return [promoted,retained,removed,count('.heading .heading .text')]
 })()`)
 assert.deepEqual(hierarchy,[2,1,1,2])
-await t.evaljs(`(()=>{let [a,b]=document.querySelectorAll('.heading .heading .text');let dest=a.getBoundingClientRect();let grip=b.querySelector('.grip');grip.setPointerCapture=()=>{};grip.onpointerdown(new PointerEvent('pointerdown'));grip.onpointermove(new PointerEvent('pointermove',{clientX:dest.right-10,clientY:dest.top+8}));grip.onpointerup()})()`)
-console.log(await t.evaljs('document.querySelectorAll(".pair").length'))
+const previewDrop=cancel=>t.evaljs(`(()=>{
+ const [a,b]=document.querySelectorAll('#blocks .heading .heading .text')
+ const dest=a.getBoundingClientRect()
+ const grip=b.querySelector('.grip')
+ grip.setPointerCapture=()=>{}
+ grip.onpointerdown(new PointerEvent('pointerdown'))
+ grip.onpointermove(new PointerEvent('pointermove',{clientX:dest.right-10,clientY:dest.top+8}))
+ const moving=document.querySelector('#layoutPreview .pair .landing')
+ const sideBySide=moving.getBoundingClientRect().left>moving.previousElementSibling.getBoundingClientRect().right
+ const unchanged=!document.querySelector('#blocks .pair')
+ if(${cancel})document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+ grip.onpointerup()
+ return [sideBySide,unchanged,!!document.querySelector('#layoutPreview'),!!document.querySelector('#blocks .pair')]
+})()`)
+assert.deepEqual(await previewDrop(true),[true,true,false,false])
+assert.deepEqual(await previewDrop(false),[true,true,false,true])
+assert.equal(await t.evaljs("document.querySelector('#undo').click();!!document.querySelector('#blocks .pair')"),false)
+assert.equal(await t.evaljs("document.querySelector('#redo').click();!!document.querySelector('#blocks .pair')"),true)
 await sleep(250)
 assert(await t.evaljs("document.querySelector('#addFolder').offsetWidth>0"))
 for(const name of ['Course','Week 1']){
