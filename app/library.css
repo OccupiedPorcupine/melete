@@ -16,3 +16,8 @@
 .light #trash .erase,.light #emptyTrash{color:#b52826}
 #trashError:not(:empty){margin-bottom:12px;color:var(--accent)}
 @media(max-width:800px){#trashList li{flex-wrap:wrap}#trashList li>div{flex-basis:100%}#trash button{min-height:44px}}
+
+.mixed a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+.mixed input[type=checkbox]{width:17px;height:17px;margin:0 2px 0 0;vertical-align:-2px;accent-color:var(--accent);cursor:pointer}
+.mixed .done{color:var(--muted);text-decoration:line-through}
+@media(pointer:coarse){.mixed input[type=checkbox]{width:24px;height:24px;vertical-align:-5px}}

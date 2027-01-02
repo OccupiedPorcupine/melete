@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import {findLinks,hasMarks,taskAt,toggleTask,toggleLines,typedBox} from '../app/marks.js'
+const links=text=>findLinks(text).map(link=>[text.slice(link.from,link.to),link.href])
+assert.deepEqual(links('See https://example.com/a. Then'),[['https://example.com/a','https://example.com/a']])
+assert.deepEqual(links('(https://en.wikipedia.org/wiki/Rose_(mathematics))'),[['https://en.wikipedia.org/wiki/Rose_(mathematics)','https://en.wikipedia.org/wiki/Rose_(mathematics)']])
+assert.deepEqual(links('[notes](https://example.com/b_(c)) and mailto:me@example.com'),[['[notes](https://example.com/b_(c))','https://example.com/b_(c)'],['mailto:me@example.com','mailto:me@example.com']])
+assert.equal(findLinks('[notes](https://example.com)')[0].label,'notes')
+assert.deepEqual(links('[x](javascript:alert(1)) javascript:alert(1) data:text/html,hi file:///etc [a](b) https://'),[])
+assert.equal(links('https://a.example https://b.example').length,2)
+assert.equal(hasMarks('plain ☐ text\n- item'),false)
+assert.equal(hasMarks('plain\n  ☑ done'),true)
+const list='Intro\n  ☐ one\n☑ two'
+assert.equal(taskAt(list,2),null)
+assert.equal(taskAt(list,8).box,8)
+assert.equal(toggleTask(list,8),'Intro\n  ☑ one\n☑ two')
+assert.equal(toggleTask(list,taskAt(list,list.length).box),'Intro\n  ☐ one\n☐ two')
+const lines=(text,start,end)=>{const edit=toggleLines(text,start,end);return text.slice(0,edit.from)+edit.text+text.slice(edit.to)}
+assert.equal(lines('milk\n- eggs\n\nlater',1,8),'☐ milk\n☐ eggs\n\nlater')
+assert.equal(lines('☐ milk\n☑ eggs',0,13),'milk\neggs')
+assert.equal(lines('☐ milk\neggs',0,11),'☐ milk\n☐ eggs')
+assert.equal(lines('one\ntwo',0,4),'☐ one\ntwo')
+assert.equal(lines('',0,0),'☐ ')
+assert.equal(lines('one\n',4,4),'one\n☐ ')
+assert.deepEqual(typedBox('one\n[] '),{length:3,box:'☐ '})
+assert.deepEqual(typedBox('- [x] '),{length:6,box:'☑ '})
+assert.equal(typedBox('see [] '),null)
+console.log('Task and link checks passed')

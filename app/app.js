@@ -4,6 +4,7 @@ import {bindActions} from './actions.js'
 import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
 import {searchNotes} from './search.js'
 import {noteName,orphanedImages} from './notes.js'
+import {drawMarks,findLinks,hasMarks,taskAt,toggleLines,toggleTask,typedBox} from './marks.js'
 import {openTrash} from './trash.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
@@ -713,9 +714,14 @@ function mixedBody(el,b,list){
   field.setAttribute('aria-multiline','true')
   field.onfocus=()=>{selected=b.id}
   el.append(field)
-  for(const part of b.parts){
-    if(typeof part==='string')field.append(document.createTextNode(part))
-    else picture(part.image,field)
+  for(const [index,part] of b.parts.entries()){
+    if(typeof part!=='string')picture(part.image,field)
+    else if(mode==='read')drawMarks(field,part,box=>{
+      b.parts[index]=toggleTask(b.parts[index],box)
+      storeRuns(b,b.parts)
+      save()
+    })
+    else field.append(document.createTextNode(part))
   }
   field.oninput=()=>{
     storeRuns(b,readRuns(field))
@@ -736,6 +742,38 @@ function mixedBody(el,b,list){
       removeEmpty(el,b,list,field)
     }
   }
+}
+// Read mode draws tasks and links. Checking a task is its only edit.
+function readBody(el,b){
+  const field=document.createElement('div')
+  field.className='mixed'
+  drawMarks(field,b.text,box=>{b.text=toggleTask(b.text,box);save()})
+  el.append(field)
+}
+// A textarea has no elements to click, so compare the pointer with the measured box.
+const ruler=document.createElement('canvas').getContext('2d')
+// Save a command on its own, so undo does not take the typing before it.
+function commitField(field){
+  locate(field.parentElement.id).b.text=field.value
+  fit(field)
+  save()
+}
+function clickText(e,field){
+  if(mode!=='write'||field.selectionStart!==field.selectionEnd)return
+  const at=field.selectionStart
+  if(e.metaKey||e.ctrlKey){
+    const link=findLinks(field.value).find(link=>at>=link.from&&at<=link.to)
+    if(link)window.open(link.href,'_blank','noopener,noreferrer')
+    return
+  }
+  const line=taskAt(field.value,at)
+  if(!line||at>line.box+1)return
+  ruler.font=getComputedStyle(field).font
+  const left=field.getBoundingClientRect().left+ruler.measureText(line.indent).width
+  const width=ruler.measureText(field.value[line.box]).width
+  if(e.clientX<left-3||e.clientX>left+width+3)return
+  field.setRangeText(toggleTask(field.value,line.box).slice(line.box,line.box+1),line.box,line.box+1,'preserve')
+  commitField(field)
 }
 function splitBody(el,b,list,next){
   if(el.parentElement.matches('.pair')){
@@ -769,6 +807,7 @@ function paint(list,parent,depth=0){
     el.className='unit '+b.type
     el.id=b.id
     if(b.parts)mixedBody(el,b,list)
+    else if(mode==='read'&&b.type==='text'&&hasMarks(b.text))readBody(el,b)
     else if(['text','heading'].includes(b.type)){
       const heading=b.type==='heading'
       const section=heading&&(depth>0||b.section)
@@ -827,10 +866,10 @@ function paint(list,parent,depth=0){
           return
         }
         if(key==='Enter'&&!e.shiftKey){
-          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|[•-]) (.*)$/)
+          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|[•☐☑-]) (.*)$/)
           if(!item)return
           if(!item[3]&&(end===value.length||value[end]==='\n'))replace(offset,end,'')
-          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':line[item[1].length])+' ')
+          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':line[item[1].length].replace('☑','☐'))+' ')
         }
       }
       field.onkeydown=e=>editKey(e,e.key,e.metaKey||e.ctrlKey)
@@ -840,9 +879,16 @@ function paint(list,parent,depth=0){
         if(e.inputType==='deleteContentBackward')editKey(e,'Backspace')
         if(e.inputType==='deleteContentForward')editKey(e,'Delete')
       }
+      if(!heading)field.onclick=e=>clickText(e,field)
       if(!heading)field.addEventListener('input',e=>{
         if(e.isComposing||e.data!==' ')return
         const end=field.selectionStart
+        const typed=typedBox(field.value.slice(0,end))
+        if(typed){
+          field.setRangeText(typed.box,end-typed.length,end,'end')
+          field.oninput()
+          return
+        }
         if(/(^|\n)[ \t]*[*] $/.test(field.value.slice(0,end))){
           field.setRangeText('• ',end-2,end,'end')
           field.oninput()
@@ -942,6 +988,17 @@ $('title').onkeydown=e=>{
 }
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode)
 for(const name of ['chapter','section','text'])$(name).onclick=()=>insert(name)
+// Keep the selection while the button is pressed.
+$('tasks').onpointerdown=$('tasks').onmousedown=e=>e.preventDefault()
+$('tasks').onclick=()=>{
+  let field=$(selected)?.querySelector(':scope > textarea')
+  if(!field)field=$(insert('text').id).querySelector('textarea')
+  const {selectionStart:start,selectionEnd:end}=field
+  const edit=toggleLines(field.value,start,end)
+  field.focus()
+  field.setRangeText(edit.text,edit.from,edit.to,start===end?'end':'select')
+  commitField(field)
+}
 $('photo').onclick=()=>$('file').click()
 function addPhotos(files){
   const images=[...files].filter(f=>f.type.startsWith('image/'))
