@@ -8,7 +8,7 @@ Select Write and create a chapter. Press Enter in a chapter to create a section.
 
 Run `node tests/offline.mjs` from the project root on macOS with Chrome, Node 25 and Python 3. The smoke test uses a temporary Chrome profile and local port 18432. It simulates paste and layout handlers, closes the tab and reopens the notebook after stopping the server.
 
-Run `node tests/search.mjs` and `node tests/notes.mjs` for the checks that need only Node.
+Run `node tests/everyday.mjs` for search, pins, trash, tasks and links. It uses port 18433, so it can run beside the smoke test. Set CHROME to the browser path outside macOS. Run `node tests/search.mjs` and `node tests/notes.mjs` for the checks that need only Node.
 
 Increment the shell cache version in app/sw.js whenever shipped shell files change.
 

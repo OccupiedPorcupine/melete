@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Melete</title><link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="outline.css"><link rel="stylesheet" href="actions.css"><link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="outline.css"><link rel="stylesheet" href="dock.css"><link rel="stylesheet" href="actions.css"><link rel="stylesheet" href="library.css">
 <body>
 <aside><div class="line"><strong><img src="icon.svg" width="29" height="29" alt="">Melete</strong>
 <section class="create" aria-label="Create">
@@ -27,9 +27,19 @@
 </div></section>
 <div id="panelSplit" tabindex="0" role="separator" aria-label="Resize Explorer and Outline" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="80"></div>
 <section class="panel" id="outlinePanel">
+<header id="outlineBar">
+<button id="returnLibrary" aria-label="Show library" title="Show library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg></button>
 <button class="panelTitle" id="outlineToggle" aria-controls="outlineBody">Outline</button>
+<button id="outlineGrip" aria-label="Move outline" aria-expanded="false" aria-controls="dockMenu" title="Drag to move Outline, or click for positions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h.1M12 9h.1M18 9h.1M6 15h.1M12 15h.1M18 15h.1" stroke-width="3" stroke-linecap="round"/></svg></button>
+</header>
 <div id="outlineBody" class="panelBody"><div id="outline"></div></div>
 </section></aside>
+<div id="dockMenu" popover="auto" role="group" aria-label="Outline position">
+<button data-place="stacked"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 13h18M7 17h10"/></svg>Below Explorer</button>
+<button data-place="solo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h10M7 12h7M7 16h9"/></svg>Outline only</button>
+<button data-place="beside"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M11 3v18M14 8h4M14 12h3M14 16h4"/></svg>Beside library</button>
+</div>
+<div id="dockTargets" hidden aria-hidden="true"><span data-zone="solo">Outline only</span><span data-zone="stacked">Below Explorer</span><span data-zone="beside">Beside library</span></div>
 <div id="divider" role="separator" tabindex="0" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="440"></div>
 <dialog id="noteActions" aria-labelledby="actionTitle">
   <strong id="actionTitle"></strong>

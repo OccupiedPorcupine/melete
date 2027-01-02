@@ -43,6 +43,8 @@ Local storage holds the theme, last note, recent note IDs, current folder, sideb
 
 ### Sidebar
 
+Outline can sit below Explorer, replace the library or occupy a second column beside it. The Outline header supports dragging and the grip opens a position menu. The live preview updates the layout while preserving the original hit areas. Escape, lost pointer capture and out-of-bounds release cancel the preview. Only confirmed choices update the device preference `outlineDock`. At 800 CSS pixels or narrower, the second column falls back to the stacked drawer without overwriting the preference. Reduced motion disables placement animations.
+
 - [Panels](app/panels.js) manages three independent disclosures and a draggable, keyboard-adjustable Explorer and Outline divider. Device preferences store the split and collapsed sections. Recent keeps up to eight distinct opened IDs in access order, independent of edit timestamps.
 - [Explorer actions](app/actions.js) provides the ellipsis and context menus, F2 and double-click rename, and child creation. The app owns validation, transactions and history. Selecting a folder sets the creation destination. Select Library to return to the root.
 - [Outline](app/outline.js) walks the whole active note, including folded branches and headings inside columns. Disclosure state belongs to the device and note. Navigating to a hidden heading opens its ancestors in the article. Heading input updates the corresponding link without rebuilding the editor.
