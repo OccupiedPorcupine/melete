@@ -160,7 +160,7 @@ function paint(list,parent,depth=0){
           const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|•) (.*)$/)
           if(!item)return
           if(!item[3]&&(end===value.length||value[end]==='\n'))replace(offset,end,'')
-          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+'.':'•')+' ')
+          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':'•')+' ')
         }
       }
       field.onkeydown=e=>editKey(e,e.key,e.metaKey||e.ctrlKey)
