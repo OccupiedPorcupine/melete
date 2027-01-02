@@ -37,7 +37,13 @@ IndexedDB database `melete` uses schema version 2. Version 1 libraries gain an e
 
 The browser origin and profile own this database. Switching hostnames, ports, profiles or browsers can make the library appear empty. Clearing site data or storage eviction can remove it. Keep one editing tab open at a time. Concurrent writers can overwrite one another. Do not depend on this release as the only copy of important material.
 
-Local storage holds the theme, last note, library view, current folder, sidebar width and manual note order. These are device preferences. Folder membership belongs to note data. Before a manual reorder, notes sort by most recently updated. An active note can move without changing its ID or body. Files renders a tree with expanded IDs in local storage. Moving a folder changes only its parent ID after checking for cycles and duplicate names in the same IndexedDB transaction. A Move menu supports keyboard and touch. Renaming and further sidebar changes are tracked in [the sidebar project](https://github.com/OccupiedPorcupine/melete/issues/13).
+Local storage holds the theme, last note, recent note IDs, current folder, sidebar width and manual note order. These are device preferences. Folder membership belongs to note data. Before a manual reorder, notes sort by most recently updated. An active note can move without changing its ID or body. Explorer renders a tree with expanded IDs in local storage. Moving a folder changes only its parent ID after checking for cycles and duplicate names in the same IndexedDB transaction. A Move menu supports keyboard and touch. Inline rename keeps IDs stable and records the change in session history.
+
+### Sidebar
+
+- [Panels](app/panels.js) manages three independent disclosures and a draggable, keyboard-adjustable Explorer and Outline divider. Device preferences store the split and collapsed sections. Recent keeps up to eight distinct opened IDs in access order, independent of edit timestamps.
+- [Explorer actions](app/actions.js) provides the ellipsis and context menus, F2 and double-click rename, and child creation. The app owns validation, transactions and history. Selecting a folder sets the creation destination. Select Library to return to the root.
+- [Outline](app/outline.js) walks the whole active note, including folded branches and headings inside columns. Disclosure state belongs to the device and note. Navigating to a hidden heading opens its ancestors in the article. Heading input updates the corresponding link without rebuilding the editor.
 
 ## Tree and editing rules
 
