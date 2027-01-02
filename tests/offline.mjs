@@ -101,6 +101,21 @@ document.querySelector('[data-mode=arrange]').click()
 })()`)
 await sleep(300)
 assert.equal(await t.evaljs('document.querySelectorAll(".heading .heading img").length'),1)
+const hierarchy=await t.evaljs(`(()=>{
+ const count=selector=>document.querySelectorAll(selector).length
+ const section=document.querySelector('.heading .heading')
+ const id=section.id
+ section.querySelector(':scope > .actions .outdent').click()
+ const promoted=count('#blocks > .heading')
+ document.getElementById(id).querySelector(':scope > .actions .indent').click()
+ const retained=count('.heading .heading img')
+ const trash=document.querySelector('.heading .heading .text .trash')
+ trash.click()
+ const removed=count('.heading .heading .text')
+ document.querySelector('#undo').click()
+ return [promoted,retained,removed,count('.heading .heading .text')]
+})()`)
+assert.deepEqual(hierarchy,[2,1,1,2])
 await t.evaljs(`(()=>{let [a,b]=document.querySelectorAll('.heading .heading .text');let dest=a.getBoundingClientRect();let grip=b.querySelector('.grip');grip.setPointerCapture=()=>{};grip.onpointerdown(new PointerEvent('pointerdown'));grip.onpointermove(new PointerEvent('pointermove',{clientX:dest.right-10,clientY:dest.top+8}));grip.onpointerup()})()`)
 console.log(await t.evaljs('document.querySelectorAll(".pair").length'))
 await sleep(250)

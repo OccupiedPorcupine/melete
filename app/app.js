@@ -486,22 +486,42 @@ function move(key,target,kind){
 let gesture
 function clearGuide(){
   if(gesture?.dest)gesture.dest.classList.remove(gesture.kind)
+  $('dropHint').hidden=true
 }
 function guide(x,y){
   clearGuide()
   const src=gesture.el
-  let dest=document.elementFromPoint(x,y)?.closest('.unit')
+  const hit=document.elementFromPoint(x,y)
   gesture.dest=null
+  if(!hit?.closest('#blocks'))return
+  let dest=hit.closest('.unit')
+  // Between blocks, prefer the nearest sibling boundary over the enclosing section.
+  if(!dest||dest.matches('.heading')&&y>dest.querySelector('textarea').getBoundingClientRect().bottom){
+    const siblings=[...(dest||$('blocks')).children].filter(n=>n.matches('.unit')&&!src.contains(n))
+    const distance=node=>{
+      const box=node.getBoundingClientRect()
+      return Math.min(Math.abs(y-box.top),Math.abs(y-box.bottom))
+    }
+    const nearest=siblings.sort((a,b)=>distance(a)-distance(b))[0]
+    if(nearest&&distance(nearest)<22)dest=nearest
+  }
   if(!dest||src.contains(dest))return
   const row=dest.parentElement.closest('.pair')
   if(row)dest=row
   if(src.contains(dest))return
   const rect=dest.getBoundingClientRect(),ratio=(x-rect.left)/rect.width
   let kind=y<rect.top+rect.height/2?'before':'after'
-  if(!dest.contains(src)&&!dest.matches('.pair')&&!src.matches('.pair')&&innerWidth>800&&(ratio<.22||ratio>.78)){
-    kind=ratio<.22?'left':'right'
-  }else if(dest.matches('.heading')&&y>rect.top+10&&y<rect.top+45)kind='inside'
+  const within=y>=rect.top&&y<=rect.bottom
+  if(within&&!dest.contains(src)&&!dest.matches('.pair')&&!src.matches('.pair')&&innerWidth>800&&(ratio<.13||ratio>.87)){
+    kind=ratio<.13?'left':'right'
+  }else if(dest.matches('.heading')&&y>rect.top+9&&y<dest.querySelector('textarea').getBoundingClientRect().bottom+4){
+    kind='inside'
+  }
   gesture.dest=dest;gesture.kind=kind;dest.classList.add(kind)
+  const hint=$('dropHint')
+  const name=dest.querySelector('textarea')?.value.trim().slice(0,36)||dest.classList[1]
+  hint.textContent=({before:'Before',after:'After',inside:'Nest under',left:'Left of',right:'Right of'})[kind]+' · '+name
+  hint.hidden=false
 }
 function scrollNearEdge(){
   if(!gesture)return
@@ -520,6 +540,7 @@ function handles(el,b,list){
     e.preventDefault()
     grip.setPointerCapture(e.pointerId)
     gesture={el,x:e.clientX,y:e.clientY}
+    el.classList.add('dragging')
     scrollNearEdge()
   }
   grip.onpointermove=e=>{
@@ -532,17 +553,46 @@ function handles(el,b,list){
     clearGuide();gesture=null
     if(dest)move(b.id,dest.id,kind)
   }
-  grip.onlostpointercapture=()=>{clearGuide();gesture=null}
+  grip.onlostpointercapture=()=>{el.classList.remove('dragging');clearGuide();gesture=null}
   const controls=document.createElement('div')
   controls.className='actions'
+  const parent=el.parentElement
   const index=list.indexOf(b)
-  if(index>0)controls.append(button('↑',()=>move(b.id,list[index-1].id,'before')))
-  if(index<list.length-1)controls.append(button('↓',()=>move(b.id,list[index+1].id,'after')))
-  if(b.type==='pair')controls.append(button('Stack',()=>arrange(()=>list.splice(index,1,...b.children))))
-  else controls.append(button('Remove',()=>arrange(()=>list.splice(index,1))))
+  const prior=list[index-1],next=list[index+1]
+  const icons={
+    up:'M12 20V4M5 11l7-7 7 7',
+    down:'M12 4v16m-7-7 7 7 7-7',
+    indent:'M3 5h18M3 19h18M13 10h8M13 14h8M4 9l3 3-3 3',
+    outdent:'M3 5h18M3 19h18M13 10h8M13 14h8M7 9l-3 3 3 3',
+    stack:'M3 4h18v6H3zM3 14h18v6H3z',
+    trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'
+  }
+  function action(icon,label,run){
+    const control=button('',run)
+    control.title=label
+    control.setAttribute('aria-label',label)
+    control.className=icon
+    control.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[icon]+'"/></svg>'
+    controls.append(control)
+  }
+  if(prior)action('up','Move up',()=>move(b.id,prior.id,'before'))
+  if(next)action('down','Move down',()=>move(b.id,next.id,'after'))
+  if(parent.matches('.heading')){
+    const target=parent.parentElement.matches('.pair')?parent.parentElement:parent
+    action('outdent','Move out one level',()=>move(b.id,target.id,'after'))
+  }
+  if(prior?.type==='heading'&&!parent.matches('.pair')){
+    action('indent','Nest under previous heading',()=>move(b.id,prior.id,'inside'))
+  }
+  if(b.type==='pair')action('stack','Stack columns',()=>arrange(()=>list.splice(index,1,...b.children)))
+  else action('trash',b.children.length?'Delete heading and contents':'Delete block',()=>{
+    if(b.children.length&&!confirm('Delete this heading and everything inside it?'))return
+    arrange(()=>list.splice(index,1))
+  })
   el.append(controls)
+
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){clearGuide();gesture=null}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){gesture?.el.classList.remove('dragging');clearGuide();gesture=null}})
 $('undo').onclick=()=>{
   if(!previous)return
   note.blocks=previous;previous=null;$('undo').disabled=true;save();render()

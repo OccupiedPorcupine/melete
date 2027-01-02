@@ -77,3 +77,20 @@ dialog strong{display:block;overflow-wrap:anywhere}
 dialog section{margin:16px 0}
 dialog select{display:block;width:100%;padding:8px;margin:8px 0 16px;font:inherit}
 #confirmMove{background:var(--hover);color:var(--accent)}
+
+/* Arrange mode shows the ownership of child blocks without shifting the reading layout. */
+.arrange .heading>.unit{margin-left:36px}
+.arrange .heading:has(>.unit)::before{content:"";position:absolute;left:2px;top:58px;bottom:0;border-left:1px solid var(--rule);pointer-events:none}
+.arrange .heading:has(>.unit:hover)::before{border-color:var(--muted)}
+.arrange .unit{margin-top:16px;margin-bottom:16px}
+.arrange .actions{gap:0;align-items:center}
+.actions button{display:grid;place-items:center;width:32px;height:30px;padding:0}
+.actions svg{width:16px;height:16px;stroke-linecap:round}
+.actions .trash{color:#ff726d}
+.light .actions .trash{color:#b52826}
+.actions .trash:hover{background:#ff57451a}
+.arrange .grip{width:30px;height:32px;user-select:none}
+.dragging{opacity:.4}
+.arrange .inside{outline-offset:4px;background:#529dff0d}
+#dropHint{position:fixed;z-index:5;bottom:28px;left:50%;transform:translateX(-50%);padding:9px 16px;background:var(--fg);color:var(--bg);border-radius:7px;pointer-events:none;font-size:13px}
+@media(pointer:coarse){.actions button,.arrange .grip{min-width:40px;min-height:42px}.arrange .grip{left:-40px}.arrange .heading>.unit{margin-left:42px}.arrange .actions{flex-wrap:wrap}}
