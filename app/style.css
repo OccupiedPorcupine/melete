@@ -125,3 +125,16 @@ aside #search{margin:3px 0 6px;padding:8px}
 #treeTools{position:sticky;top:0;background:var(--bg);z-index:1}
 #list{padding-bottom:12px}
 @media(max-width:800px){#panelSplit{height:18px}.panelTitle{padding-block:10px}}
+
+#blockStatus{
+  position:fixed;right:0;bottom:0;z-index:2;pointer-events:none;user-select:none;
+  background:var(--hover);color:var(--fg);border:1px solid var(--rule);border-width:1px 0 0 1px;
+  padding:3px max(13px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) 11px;
+  font:12px/17px system-ui;letter-spacing:.01em
+}
+#blockStatus::before{
+  content:'';display:inline-block;vertical-align:-1px;width:10px;height:10px;
+  border:1px solid var(--muted);border-radius:2px;margin-right:7px;
+  background:linear-gradient(var(--muted),var(--muted)) 50% 33% / 6px 1px no-repeat,
+             linear-gradient(var(--muted),var(--muted)) 50% 67% / 6px 1px no-repeat
+}

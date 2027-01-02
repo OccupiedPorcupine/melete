@@ -836,7 +836,26 @@ function goToHeading(key){
   if(innerWidth<=800)document.body.classList.add('closed')
   $(key)?.scrollIntoView({block:'start'})
 }
+// Read the focused editor rather than the last selected block, which is
+// retained separately for toolbar commands after focus has left the page.
+function blockStatus(field){
+  const ribbon=$('blockStatus')
+  let kind=''
+  if(mode==='write'&&field){
+    const unit=field.closest('#blocks .unit')
+    if(field.id==='title')kind='Title'
+    else if(unit&&field.matches('input,textarea,.mixed')){
+      kind='Body'
+      if(unit.matches('.heading'))kind=unit.matches('.section')?'Section':'Chapter'
+    }
+  }
+  ribbon.hidden=!kind
+  ribbon.textContent=kind
+}
+document.addEventListener('focusin',e=>blockStatus(e.target))
+document.addEventListener('focusout',()=>blockStatus())
 function render(){
+  blockStatus()
   $('blocks').replaceChildren()
   renderOutline(note,goToHeading)
   $('title').value=note.title
