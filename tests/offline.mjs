@@ -372,13 +372,76 @@ assert.equal(await t.evaljs("document.querySelector('#panelSplit').hidden"),true
 await click('#explorerToggle')
 await click('#outlineToggle')
 await click('#outlineToggle')
+// Drag previews use the real layout, and only dropping saves the placement.
+const outlinePlacement=()=>t.evaljs("[document.body.dataset.dock,localStorage.getItem('outlineDock')]")
+const outlinePointer=(type,x=100,y='150')=>t.evaljs(`(()=>{
+ const grip=document.querySelector('#outlineGrip')
+ grip.setPointerCapture=()=>{}
+ grip.dispatchEvent(new PointerEvent('pointer${type}',{
+   bubbles:true,pointerId:1,clientX:${x},clientY:${y},buttons:${type==='up'?0:1}
+ }))
+})()`)
+const dockGeometry=()=>t.evaljs(`(()=>{
+ const [sidebar,article,outline,explorer]=['aside','main','#outlinePanel','#explorerPanel']
+   .map(selector=>document.querySelector(selector).getBoundingClientRect())
+ return {
+   visibleOutline:outline.width>0&&outline.height>0,
+   insideSidebar:outline.left>=sidebar.left&&outline.right<=sidebar.right,
+   articleAfterSidebar:article.left>=sidebar.right,
+   explorerHidden:explorer.width===0,
+   explorerBesideOutline:explorer.width>0&&explorer.right<=outline.left,
+   explorerAboveOutline:explorer.height>0&&explorer.bottom<=outline.top
+ }
+})()`)
+const [initialDock,savedDock]=await outlinePlacement()
+assert.equal(initialDock,'stacked')
+await outlinePointer('down',170,650)
+await outlinePointer('move')
+assert.deepEqual(await outlinePlacement(),['solo',savedDock])
+let geometry=await dockGeometry()
+assert(geometry.visibleOutline&&geometry.insideSidebar&&geometry.explorerHidden&&geometry.articleAfterSidebar)
+await outlinePointer('move',350)
+assert.deepEqual(await outlinePlacement(),['beside',savedDock])
+geometry=await dockGeometry()
+assert(geometry.visibleOutline&&geometry.insideSidebar&&geometry.explorerBesideOutline&&geometry.articleAfterSidebar)
+await outlinePointer('move',100,'innerHeight-50')
+assert.deepEqual(await outlinePlacement(),['stacked',savedDock])
+assert((await dockGeometry()).explorerAboveOutline)
+await outlinePointer('move',350)
+await t.evaljs("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+await outlinePointer('up',350)
+assert.deepEqual(await outlinePlacement(),['stacked',savedDock])
+await outlinePointer('down',170,650)
+await outlinePointer('move',350)
+await outlinePointer('up',900)
+assert.deepEqual(await outlinePlacement(),['stacked',savedDock])
+await outlinePointer('down',170,650)
+await outlinePointer('move',350)
+await outlinePointer('up',350)
+assert.deepEqual(await outlinePlacement(),['beside','beside'])
+await t.close()
+t=await tab()
+assert.deepEqual(await outlinePlacement(),['beside','beside'])
+await click('#outlineGrip')
+await click('button[data-place=solo]')
+assert.deepEqual(await outlinePlacement(),['solo','solo'])
+await click('#returnLibrary')
+assert.deepEqual(await outlinePlacement(),['stacked','stacked'])
+await click('#outlineGrip')
+await click('button[data-place=stacked]')
+assert.deepEqual(await outlinePlacement(),['stacked','stacked'])
+await click('#outlineGrip')
+await click('button[data-place=beside]')
+assert.deepEqual(await outlinePlacement(),['beside','beside'])
 await t.viewport(430,932)
 await sleep(120)
+assert.deepEqual(await outlinePlacement(),['stacked','beside'])
+assert((await dockGeometry()).explorerAboveOutline)
 assert.deepEqual(await t.evaljs("[innerWidth,...['recent','explorer','outline'].map(id=>document.getElementById(id+'Body').clientHeight>0),document.querySelector('aside').scrollWidth<=document.querySelector('aside').clientWidth]"),[430,true,true,true,true])
 await click('#recentBody button')
 assert.equal(await t.evaljs("document.body.classList.contains('closed')"),true)
 await click('#menu')
 await click('.folderRow > button:last-child')
 assert.equal(await t.evaljs("document.querySelector('.rowMenu:popover-open').getBoundingClientRect().right<=innerWidth"),true)
-console.log('Offline sidebar panels, rename, creation, outline, and phone-width drawer passed')
+console.log('Offline sidebar panels, rename, creation, outline docking, and phone-width drawer passed')
 }finally{chrome.kill();web.kill()}
