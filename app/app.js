@@ -16,6 +16,9 @@ if ('serviceWorker' in navigator) {
 }
 function theme(light) {
   document.body.classList.toggle('light', light)
+  const icon=light?'icon-light.svg':'icon.svg'
+  document.querySelector('.line img').src=icon
+  document.querySelector('link[rel="icon"]').href=icon+'?rose=2'
   localStorage.theme = light ? 'light' : 'dark'
 }
 theme(localStorage.theme === 'light')

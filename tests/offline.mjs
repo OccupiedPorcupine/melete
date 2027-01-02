@@ -107,10 +107,21 @@ assert.equal(await t.evaljs("document.querySelector('#path').textContent"),'Libr
 await t.evaljs(`document.querySelector('#move').click()
 document.querySelector('#divider').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`)
 await sleep(200)
+await t.evaljs("document.querySelector('#theme').click()")
 await t.close();web.kill();await sleep(300)
 assert.equal(await fetch(url).catch(()=>false),false)
 t=await tab()
 assert.equal(await t.evaljs("document.querySelector('.line img').naturalWidth>0"),true)
+for(const icon of ['icon-light.svg','icon.svg']){
+  const result=await t.evaljs(`(async()=>{
+    const img=document.querySelector('.line img')
+    await img.decode()
+    const link=document.querySelector('link[rel=icon]')
+    return [img.getAttribute('src'),link.getAttribute('href'),(await fetch(link.href)).ok]
+  })()`)
+  assert.deepEqual(result,[icon,icon+'?rose=2',true])
+  await t.evaljs("document.querySelector('#theme').click()")
+}
 const check=await t.evaljs(`[document.querySelector('#title').value,document.querySelector('.heading .heading img').naturalWidth,document.querySelector('.pair textarea')?.value]`)
 console.log(check)
 assert.deepEqual(check,['Smoke test',300,'Offline text'])
