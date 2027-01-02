@@ -1,5 +1,5 @@
-const version='melete-shell-11'
-const assets=['./','index.html','style.css','app.js','icon.svg','icon-light.svg','icon.svg?rose=2','icon-light.svg?rose=2','manifest.webmanifest']
+const version='melete-shell-12'
+const assets=['./','index.html','style.css','app.js','inline.js','icon.svg','icon-light.svg','icon.svg?rose=2','icon-light.svg?rose=2','manifest.webmanifest']
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(version)

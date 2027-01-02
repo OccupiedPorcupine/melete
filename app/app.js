@@ -1,3 +1,4 @@
+import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
   const worker=navigator.serviceWorker
@@ -266,9 +267,9 @@ function locate(key,list=note.blocks){
   }
 }
 function focusBlock(key){
-  document.getElementById(key)?.querySelector('textarea,input')?.focus()
+  document.getElementById(key)?.querySelector('textarea,input,.mixed')?.focus()
 }
-function insert(type,files=[]){
+function insert(type,parts=[]){
   const current=locate(selected)
   let list=current?.list||note.blocks
   let at=current?current.i+1:list.length
@@ -284,31 +285,102 @@ function insert(type,files=[]){
   if(row&&type!=='chapter'){const parent=locate(row.id);list=parent.list;at=parent.i+1}
   const target=block(['chapter','section'].includes(type)?'heading':'text')
   if(type==='section')target.section=true
-  const pictures=files.map(file=>{
-    const image=block('image')
-    unsaved.set(image.id,file)
-    return image
-  })
-  list.splice(at,0,...pictures,target)
+  if(parts.length)storeRuns(target,parts)
+  list.splice(at,0,target)
   save();render();focusBlock(target.id)
+  return target
 }
-async function picture(b,container){
+async function picture(key,container){
   const img=document.createElement('img')
+  img.dataset.image=key
   img.alt='Pasted image'
+  img.draggable=false
   container.append(img)
-  const file=unsaved.get(b.id)||await request(db.transaction('images').objectStore('images').get(b.id))
+  const file=unsaved.get(key)||await request(db.transaction('images').objectStore('images').get(key))
   if(!file||!container.isConnected)return
-  if(!urls.has(b.id))urls.set(b.id,URL.createObjectURL(file))
-  img.src=urls.get(b.id)
+  if(!urls.has(key))urls.set(key,URL.createObjectURL(file))
+  img.src=urls.get(key)
+}
+let savedRange
+document.addEventListener('selectionchange',()=>{
+  const selection=getSelection()
+  if(!selection.rangeCount)return
+  const range=selection.getRangeAt(0)
+  if(selection.anchorNode?.parentElement?.closest('.mixed')||selection.anchorNode?.matches?.('.mixed')){
+    savedRange=range.cloneRange()
+  }
+})
+function activeRange(field){
+  const selection=getSelection()
+  if(selection.rangeCount&&field.contains(selection.getRangeAt(0).commonAncestorContainer))return selection.getRangeAt(0)
+  return savedRange
+}
+function mixedBody(el,b,list){
+  const field=document.createElement('div')
+  field.className='mixed'
+  field.contentEditable=mode==='write'?'plaintext-only':'false'
+  field.setAttribute('role','textbox')
+  field.setAttribute('aria-label','Body')
+  field.setAttribute('aria-multiline','true')
+  field.onfocus=()=>{selected=b.id}
+  el.append(field)
+  for(const part of b.parts){
+    if(typeof part==='string')field.append(document.createTextNode(part))
+    else picture(part.image,field)
+  }
+  field.oninput=()=>{
+    storeRuns(b,readRuns(field))
+    save()
+  }
+  field.ondrop=e=>e.preventDefault()
+  field.onkeydown=e=>{
+    if(e.isComposing||mode!=='write')return
+    if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){
+      e.preventDefault()
+      const [left,right]=splitRuns(field,activeRange(field))
+      storeRuns(b,left)
+      const next=block()
+      storeRuns(next,right)
+      splitBody(el,b,list,next)
+    }else if((e.key==='Backspace'||e.key==='Delete')&&!b.parts&&!b.text.trim()){
+      e.preventDefault()
+      removeEmpty(el,b,list,field)
+    }
+  }
+}
+function splitBody(el,b,list,next){
+  if(el.parentElement.matches('.pair')){
+    const row=locate(el.parentElement.id)
+    row.list.splice(row.i+1,0,next)
+  }else list.splice(list.indexOf(b)+1,0,next)
+  save();render();focusBlock(next.id)
+}
+function removeEmpty(el,b,list,field){
+  const fields=[...document.querySelectorAll('#blocks textarea,#blocks input,#blocks .mixed')]
+  const index=fields.indexOf(field)
+  const neighbor=fields[index-1]||fields[index+1]
+  const nextId=neighbor?.parentElement.id
+  const row=el.parentElement.closest('.pair')
+  if(row&&list===locate(row.id).b.children&&b.children.length>1){
+    const pair=locate(row.id)
+    list.splice(list.indexOf(b),1,...b.children)
+    pair.list.splice(pair.i,1,...list)
+  }else list.splice(list.indexOf(b),1,...b.children)
+  normalize(note.blocks)
+  save();render()
+  if(nextId&&document.getElementById(nextId))focusBlock(nextId)
+  else $('title').focus()
 }
 function paint(list,parent,depth=0){
   for(const b of list){
     const el=document.createElement('div')
     parent.append(el)
+    // Prior releases used the block ID as the image key. Upgrade in place.
+    if(b.type==='image'){b.type='text';b.parts=[{image:b.id}]}
     el.className='unit '+b.type
     el.id=b.id
-    if(b.type==='image')picture(b,el)
-    if(['text','heading'].includes(b.type)){
+    if(b.parts)mixedBody(el,b,list)
+    else if(['text','heading'].includes(b.type)){
       const heading=b.type==='heading'
       const section=heading&&(depth>0||b.section)
       const field=document.createElement(heading?'input':'textarea')
@@ -332,20 +404,7 @@ function paint(list,parent,depth=0){
         }
         if((key==='Backspace'||key==='Delete')&&!value.trim()){
           e.preventDefault()
-          const fields=[...document.querySelectorAll('#blocks textarea,#blocks input')]
-          const index=fields.indexOf(field)
-          const neighbor=fields[index-1]||fields[index+1]
-          const nextId=neighbor?.parentElement.id
-          const row=el.parentElement.closest('.pair')
-          if(row&&list===locate(row.id).b.children&&b.children.length>1){
-            const pair=locate(row.id)
-            list.splice(list.indexOf(b),1,...b.children)
-            pair.list.splice(pair.i,1,...list)
-          }else list.splice(list.indexOf(b),1,...b.children)
-          normalize(note.blocks)
-          save();render()
-          if(nextId&&document.getElementById(nextId)?.querySelector('textarea,input'))focusBlock(nextId)
-          else $('title').focus()
+          removeEmpty(el,b,list,field)
           return
         }
         if(heading&&key==='Enter'){
@@ -375,11 +434,7 @@ function paint(list,parent,depth=0){
           b.text=value.slice(0,start)
           const next=block()
           next.text=value.slice(end)
-          if(el.closest('.pair')){
-            const row=locate(el.closest('.pair').id)
-            row.list.splice(row.i+1,0,next)
-          }else list.splice(list.indexOf(b)+1,0,next)
-          save();render();focusBlock(next.id)
+          splitBody(el,b,list,next)
           return
         }
         if(key==='Enter'&&!e.shiftKey){
@@ -458,7 +513,7 @@ $('title').onfocus=()=>{selected=null}
 $('title').onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing&&mode==='write'){
     e.preventDefault()
-    if(!note.blocks[0]||!document.getElementById(note.blocks[0].id)?.querySelector('textarea,input'))insert('text')
+    if(!note.blocks[0]||!document.getElementById(note.blocks[0].id)?.querySelector('textarea,input,.mixed'))insert('text')
     else focusBlock(note.blocks[0].id)
   }
 }
@@ -468,7 +523,20 @@ $('photo').onclick=()=>$('file').click()
 function addPhotos(files){
   const images=[...files].filter(f=>f.type.startsWith('image/'))
   if(mode!=='write'||!images.length)return false
-  insert('text',images)
+  const parts=images.map(file=>{
+    const image=id()
+    unsaved.set(image,file)
+    return {image}
+  })
+  let target=locate(selected)?.b
+  const field=document.getElementById(selected)?.querySelector(':scope > textarea,:scope > .mixed')
+  if(target?.type==='text'&&field){
+    const [before,after]=field.matches('.mixed')?splitRuns(field,activeRange(field)):
+      [[field.value.slice(0,field.selectionStart)],[field.value.slice(field.selectionEnd)]]
+    storeRuns(target,[...before,...parts,...after])
+    save();render()
+  }else target=insert('text',parts)
+  caretAfter($(target.id).querySelector('.mixed'),parts.at(-1).image)
   return true
 }
 $('file').onchange=e=>{addPhotos(e.target.files);e.target.value=''}
@@ -522,7 +590,7 @@ function guide(x,y){
   if(!hit?.closest('#blocks'))return
   let dest=hit.closest('.unit')
   // Between blocks, prefer the nearest sibling boundary over the enclosing section.
-  if(!dest||dest.matches('.heading')&&y>dest.querySelector('textarea,input').getBoundingClientRect().bottom){
+  if(!dest||dest.matches('.heading')&&y>dest.querySelector('textarea,input,.mixed').getBoundingClientRect().bottom){
     const siblings=[...(dest||$('blocks')).children].filter(n=>n.matches('.unit')&&!src.contains(n))
     const distance=node=>{
       const box=node.getBoundingClientRect()
@@ -540,12 +608,13 @@ function guide(x,y){
   const within=y>=rect.top&&y<=rect.bottom
   if(within&&!dest.contains(src)&&!dest.matches('.pair')&&!src.matches('.pair')&&innerWidth>800&&(ratio<.13||ratio>.87)){
     kind=ratio<.13?'left':'right'
-  }else if(dest.matches('.heading')&&y>rect.top+9&&y<dest.querySelector('textarea,input').getBoundingClientRect().bottom+4){
+  }else if(dest.matches('.heading')&&y>rect.top+9&&y<dest.querySelector('textarea,input,.mixed').getBoundingClientRect().bottom+4){
     kind='inside'
   }
   gesture.dest=dest;gesture.kind=kind;dest.classList.add(kind)
   const hint=$('dropHint')
-  const name=dest.querySelector('textarea,input')?.value.trim().slice(0,36)||dest.classList[1]
+  const field=dest.querySelector('textarea,input,.mixed')
+  const name=(field?.value??field?.textContent??'').trim().slice(0,36)||dest.classList[1]
   hint.textContent=({before:'Before',after:'After',inside:'Nest under',left:'Left of',right:'Right of'})[kind]+' · '+name
   hint.hidden=false
 }

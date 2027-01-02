@@ -36,9 +36,9 @@ const old=await tab('icon.svg')
 await old.evaljs(`new Promise((resolve,reject)=>{
  const req=indexedDB.open('melete',1)
  req.onupgradeneeded=()=>{
-   req.result.createObjectStore('images')
+   req.result.createObjectStore('images').put(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"></svg>'],{type:'image/svg+xml'}),'original')
    req.result.createObjectStore('notes',{keyPath:'id'}).put({
-     id:'legacy',title:'Legacy',updated:1,blocks:[{id:'legacyBlock',type:'text',text:'Before upgrade',children:[]}]
+     id:'legacy',title:'Legacy',updated:1,blocks:[{id:'legacyBlock',type:'text',text:'Before upgrade',children:[]},{id:'original',type:'image',text:'',children:[]}]
    })
  }
  req.onsuccess=()=>{req.result.close();resolve(true)}
@@ -56,6 +56,7 @@ assert.equal(await stale.evaljs('document.title'),'Legacy shell')
 let t=await tab()
 await stale.close()
 assert.equal(await t.evaljs("document.querySelector('.text textarea').value"),'Before upgrade')
+assert.equal(await t.evaljs("document.querySelector('.mixed img').naturalWidth"),100)
 await t.evaljs("document.querySelector('#new').click()")
 console.log(await t.evaljs('document.body.innerText.slice(0,200)'))
 assert(await t.evaljs('!!navigator.serviceWorker.controller'))
@@ -101,9 +102,14 @@ enter()
 fill(document.activeElement,'Nested heading')
 enter()
 fill(document.activeElement,'Offline text')
+document.activeElement.setSelectionRange(7,7)
 let data=new DataTransfer(),c=document.createElement('canvas')
 data.items.add(new File([Uint8Array.from(atob(c.toDataURL().split(',')[1]),s=>s.charCodeAt(0))],'pixel.png',{type:'image/png'}))
 document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data}))
+if(!document.activeElement.matches('.mixed'))throw Error('No image caret')
+document.execCommand('insertText',false,' caption')
+if(document.querySelectorAll('.heading .heading .unit.text').length!==1)throw Error('Extra body')
+document.querySelector('#text').click()
 document.querySelector('[data-mode=arrange]').click()
 })()`)
 await sleep(300)
@@ -150,9 +156,9 @@ for(const icon of ['icon-light.svg','icon.svg']){
   assert.deepEqual(result,[icon,icon+'?rose=2',true])
   await t.evaljs("document.querySelector('#theme').click()")
 }
-const check=await t.evaljs(`[document.querySelector('#title').value,document.querySelector('.heading .heading img').naturalWidth,document.querySelector('.pair textarea')?.value]`)
+const check=await t.evaljs(`[document.querySelector('#title').value,document.querySelector('.heading .heading img').naturalWidth,document.querySelector('.pair .mixed')?.textContent]`)
 console.log(check)
-assert.deepEqual(check,['Smoke test',300,'Offline text'])
+assert.deepEqual(check,['Smoke test',300,'Offline caption text'])
 assert.deepEqual(await t.evaljs(`[document.querySelector('#list .active').textContent,document.querySelector('aside').offsetWidth,document.querySelector('#path').textContent]`),['Smoke test',257,'Library / Course / Week 1'])
 await t.evaljs("document.querySelector('#up').click();document.querySelector('#up').click();document.querySelector('#move').click()")
 await sleep(200)
@@ -176,5 +182,16 @@ await t.close()
 t=await tab()
 await t.evaljs("document.querySelector('#up').click()")
 assert.deepEqual(await t.evaljs("[...document.querySelectorAll('.noteRow button:first-child')].map(b=>b.textContent)"),['Legacy','Smoke test'])
+await t.evaljs("document.querySelector('#list .active').click()")
+const split=await t.evaljs(`(()=>{
+ const editor=document.querySelector('.mixed')
+ editor.focus()
+ const range=document.createRange()
+ range.setStartAfter(editor.querySelector('img'));range.collapse(true)
+ getSelection().removeAllRanges();getSelection().addRange(range)
+ editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',metaKey:true,cancelable:true}))
+ return [document.querySelector('.mixed').textContent,document.activeElement.value]
+})()`)
+assert.deepEqual(split,['Offline',' caption text'])
 console.log('Keyboard, folder moves, resizing and offline reopen passed')
 }finally{chrome.kill();web.kill()}

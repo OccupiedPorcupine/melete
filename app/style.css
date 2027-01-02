@@ -96,3 +96,6 @@ dialog select{display:block;width:100%;padding:8px;margin:8px 0 16px;font:inheri
 .arrange .inside{outline-offset:4px;background:#529dff0d}
 #dropHint{position:fixed;z-index:5;bottom:28px;left:50%;transform:translateX(-50%);padding:9px 16px;background:var(--fg);color:var(--bg);border-radius:7px;pointer-events:none;font-size:13px}
 @media(pointer:coarse){.actions button,.arrange .grip{min-width:40px;min-height:42px}.arrange .grip{left:-40px}.arrange .heading>.unit{margin-left:42px}.arrange .actions{flex-wrap:wrap}}
+.mixed{font:19px/1.68 Georgia;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-height:1.68em;caret-color:var(--accent)}
+.mixed img{display:inline-block;max-width:100%;vertical-align:middle;margin:4px;max-height:55vh}
+.arrange .mixed{pointer-events:none}
