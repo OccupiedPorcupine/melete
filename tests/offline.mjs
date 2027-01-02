@@ -243,5 +243,56 @@ const split=await t.evaljs(`(()=>{
  return [document.querySelector('.mixed').textContent,document.activeElement.value]
 })()`)
 assert.deepEqual(split,['Offline',' caption text'])
-console.log('Keyboard, folder moves, resizing and offline reopen passed')
+const historyKey=(shiftKey=false)=>t.evaljs(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{
+ key:'${shiftKey?'Z':'z'}',${shiftKey?'ctrlKey':'metaKey'}:true,shiftKey:${shiftKey},bubbles:true,cancelable:true
+}))`)
+const splitState=()=>t.evaljs(`[
+ document.querySelector('.mixed').textContent,
+ document.querySelector('.mixed img')!==null,
+ [...document.querySelectorAll('#blocks textarea')].some(field=>field.value===' caption text')
+]`)
+assert.equal(await historyKey(),false)
+assert.deepEqual(await splitState(),['Offline caption text',true,false])
+assert.equal(await historyKey(true),false)
+assert.deepEqual(await splitState(),['Offline',true,true])
+
+const title=()=>t.evaljs("document.querySelector('#title').value")
+await t.evaljs(`(()=>{
+ const field=document.querySelector('#title')
+ field.focus()
+ for(const value of ['Smoke test!','Smoke test!!']){
+   field.value=value
+   field.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+})()`)
+await historyKey()
+assert.equal(await title(),'Smoke test')
+await historyKey(true)
+assert.equal(await title(),'Smoke test!!')
+
+const untitled=()=>t.evaljs("[...document.querySelectorAll('.noteRow > button:first-child')].some(button=>button.textContent==='Untitled')")
+await t.evaljs("document.querySelector('#new').click()")
+assert.equal(await untitled(),true)
+await historyKey()
+assert.equal(await untitled(),false)
+assert.equal(await title(),'Smoke test!!')
+await historyKey(true)
+assert.equal(await untitled(),true)
+assert.equal(await title(),'')
+
+const folderPath=()=>t.evaljs("[...document.querySelectorAll('.folder')].find(button=>button.textContent==='History folder')?.title")
+await t.evaljs("document.querySelector('#root').click();document.querySelector('#addFolder').click();document.querySelector('#folderName').value='History folder';document.querySelector('#folderForm').requestSubmit();document.querySelector('#title').focus()")
+await sleep(160)
+assert.equal(await folderPath(),'Library / History folder')
+await historyKey()
+assert.equal(await folderPath(),undefined)
+await historyKey(true)
+assert.equal(await folderPath(),'Library / History folder')
+await dragLibrary('History folder','Archive')
+assert.equal(await folderPath(),'Library / Archive / History folder')
+await historyKey()
+assert.equal(await folderPath(),'Library / History folder')
+await historyKey(true)
+assert.equal(await folderPath(),'Library / Archive / History folder')
+console.log('Keyboard, session undo and redo, folder moves, resizing and offline reopen passed')
 }finally{chrome.kill();web.kill()}

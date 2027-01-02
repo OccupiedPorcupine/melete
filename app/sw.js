@@ -1,4 +1,4 @@
-const version='melete-shell-13'
+const version='melete-shell-14'
 const assets=['./','index.html','style.css','app.js','inline.js','icon.svg','icon-light.svg','icon.svg?rose=2','icon-light.svg?rose=2','manifest.webmanifest']
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{

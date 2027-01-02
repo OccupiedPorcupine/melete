@@ -45,11 +45,107 @@ const db=await request(open)
 db.onversionchange=()=>{db.close();location.reload()}
 const folders=await request(db.transaction('folders').objectStore('folders').getAll())
 const notes=await request(db.transaction('notes').objectStore('notes').getAll())
-let previous,note,mode='write',selected,serial=0
+let note,mode='write',selected,serial=0
 const unsaved=new Map(), urls=new Map()
-function save(){
+// Session history holds changed records only. Image blobs stay in IndexedDB.
+const past=[],future=[]
+let baseline
+function historyButtons(){
+  $('undo').disabled=!past.length
+  $('redo').disabled=!future.length
+}
+function remember(change){
+  const last=past.at(-1),now=performance.now()
+  if(change.field&&last?.field===change.field&&last.key===change.key&&
+     !future.length&&now-last.time<750){
+    last.after=change.after
+    last.time=now
+  }else{
+    past.push({...change,time:now})
+    if(past.length>80)past.shift()
+  }
+  future.length=0
+  historyButtons()
+}
+function trackNote(field){
+  const after=structuredClone(note)
+  if(baseline||notes.length>1){
+    remember({store:'notes',key:note.id,before:baseline,after,field,focus:selected})
+  }
+  baseline=after
+}
+function applyHistory(change,value){
+  const {store,key,focus}=change
+  if(store==='order'){
+    order=value
+    localStorage.noteOrder=JSON.stringify(order)
+    library()
+    return
+  }
+  const records=store==='notes'?notes:folders
+  const index=records.findIndex(r=>r.id===key)
+  const record=structuredClone(value)
+  if(!record)records.splice(index,1)
+  else if(index<0)records.push(record)
+  else records[index]=record
+  if(store==='folders'){
+    navigate(record?.parent??change.after.parent)
+    return
+  }
+  const next=record||notes.find(n=>n.id===change.returnTo)||notes[0]
+  if(browsing)navigate(next.folder||'')
+  if(note.id!==next.id)show(next)
+  else{
+    note=next
+    baseline=structuredClone(note)
+    render()
+  }
+  if(mode==='write'){
+    if(change.field==='title')$('title').focus()
+    else if(focus)focusBlock(focus)
+  }
+}
+function replay(redo=false){
+  if(gesture)return
+  const from=redo?future:past,to=redo?past:future
+  const change=from.pop()
+  if(!change)return
+  const value=redo?change.after:change.before
+  to.push(change)
+  change.time=-Infinity
+  if(change.store!=='order'){
+    const tx=db.transaction(change.store,'readwrite')
+    const target=tx.objectStore(change.store)
+    if(value)target.put(value)
+    else target.delete(change.key)
+    const ticket=++serial
+    $('status').textContent='Saving…'
+    tx.oncomplete=()=>{if(ticket===serial)$('status').textContent='Saved locally'}
+    tx.onabort=()=>{
+      if(ticket===serial&&to.at(-1)===change){
+        from.push(to.pop())
+        applyHistory(change,redo?change.before:change.after)
+        historyButtons()
+      }
+      $('status').textContent='History save failed · keep tab open'
+    }
+  }
+  applyHistory(change,value)
+  historyButtons()
+}
+$('undo').onclick=()=>replay()
+$('redo').onclick=()=>replay(true)
+historyButtons()
+document.addEventListener('keydown',e=>{
+  if(e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
+  if($('noteActions').open||e.target.closest?.('#folderForm,#search'))return
+  e.preventDefault()
+  replay(e.shiftKey)
+})
+function save(field){
   const revision=++serial
   note.updated=Date.now()
+  trackNote(field)
   $('status').textContent='Saving…'
   const tx=db.transaction(['notes','images'],'readwrite')
   const pending=[...unsaved]
@@ -101,17 +197,23 @@ function reorder(source,target,after){
   const ids=orderedNotes().filter(n=>n!==source).map(n=>n.id)
   ids.splice(ids.indexOf(target.id)+Number(after),0,source.id)
   localStorage.noteOrder=JSON.stringify(ids)
+  remember({store:'order',before:order,after:ids})
   order=ids
   library()
 }
 function moveNote(n,folder){
   if((n.folder||'')===folder)return
   const original=n.folder
+  const before=structuredClone(n)
   n.folder=folder
+  const after=structuredClone(n)
+  if(n===note)baseline=after
   const tx=db.transaction('notes','readwrite')
   tx.objectStore('notes').put(n)
-  tx.oncomplete=()=>{navigate(folder);$('moveStatus').textContent='Moved to '+path(folder)}
-  tx.onabort=()=>{n.folder=original;library();$('moveStatus').textContent='Move failed'}
+  tx.oncomplete=()=>{
+    remember({store:'notes',key:n.id,before,after})
+    navigate(folder);$('moveStatus').textContent='Moved to '+path(folder)}
+  tx.onabort=()=>{n.folder=original;if(n===note)baseline=structuredClone(n);library();$('moveStatus').textContent='Move failed'}
 }
 function invalidMove(item,parent,all=folders){
   const seen=new Set([item.id])
@@ -141,6 +243,7 @@ function moveFolder(item,parent){
   }
   tx.onabort=()=>{$('moveStatus').textContent=reason||'Move failed'}
   tx.oncomplete=()=>{
+    remember({store:'folders',key:item.id,before:item,after:next.find(f=>f.id===item.id)})
     folders.splice(0,folders.length,...next)
     navigate(parent)
     if(note.folder)reveal(note.folder)
@@ -356,7 +459,11 @@ $('folderForm').onsubmit=e=>{
   const tx=db.transaction('folders','readwrite')
   tx.objectStore('folders').add(folder)
   $('folderForm').hidden=true
-  tx.oncomplete=()=>{folders.push(folder);navigate(folder.id)}
+  tx.oncomplete=()=>{
+    remember({store:'folders',key:folder.id,after:folder})
+    folders.push(folder)
+    navigate(folder.id)
+  }
   tx.onabort=()=>{$('status').textContent='Folder could not be saved'}
 }
 const divider=$('divider')
@@ -457,7 +564,7 @@ function mixedBody(el,b,list){
   }
   field.oninput=()=>{
     storeRuns(b,readRuns(field))
-    save()
+    save(b.id)
   }
   field.ondrop=e=>e.preventDefault()
   field.onkeydown=e=>{
@@ -518,7 +625,7 @@ function paint(list,parent,depth=0){
       field.placeholder=heading?(section?'Section':'Chapter'):'Write a thought…'
       field.setAttribute('aria-label',heading?field.placeholder:'Body')
       field.onfocus=()=>{selected=b.id}
-      field.oninput=()=>{b.text=field.value;if(!heading)fit(field);save()}
+      field.oninput=()=>{b.text=field.value;if(!heading)fit(field);save(b.id)}
       function editKey(e,key,newBlock=false){
         if(mode!=='write'||e.isComposing)return
         const value=field.value,start=field.selectionStart,end=field.selectionEnd
@@ -611,7 +718,6 @@ function render(){
   resize();library()
 }
 function switchMode(value){
-  previous=null;$('undo').disabled=true
   mode=value
   for(const b of document.querySelectorAll('[data-mode]')){
     b.setAttribute('aria-pressed',b.dataset.mode===value)
@@ -624,6 +730,7 @@ function show(n){
   urls.clear()
   selected=null
   note=n
+  baseline=structuredClone(n)
   localStorage.last=n.id
   if(innerWidth<=800)document.body.classList.add('closed')
   switchMode('write')
@@ -631,11 +738,16 @@ function show(n){
 }
 function create(){
   const n={id:id(),folder:browsing?current:'',title:'',blocks:[block()],updated:Date.now()}
-  notes.push(n);$('search').value='';show(n);save();$('title').focus()
+  const returnTo=note?.id
+  notes.push(n);$('search').value='';show(n)
+  baseline=undefined
+  save()
+  if(returnTo)past.at(-1).returnTo=returnTo
+  $('title').focus()
 }
 $('new').onclick=create
 $('search').oninput=library
-$('title').oninput=()=>{note.title=$('title').value;fit($('title'));save();library()}
+$('title').oninput=()=>{note.title=$('title').value;fit($('title'));save('title');library()}
 $('title').onfocus=()=>{selected=null}
 $('title').onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing&&mode==='write'){
@@ -681,12 +793,9 @@ function normalize(list){
   }
 }
 function arrange(change){
-  const snapshot=structuredClone(note.blocks)
   change()
   normalize(note.blocks)
   if(!note.blocks.length)note.blocks.push(block())
-  previous=snapshot
-  $('undo').disabled=false
   save();render()
 }
 function move(key,target,kind){
@@ -815,7 +924,3 @@ function handles(el,b,list){
 
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){gesture?.el.classList.remove('dragging');clearGuide();gesture=null}})
-$('undo').onclick=()=>{
-  if(!previous)return
-  note.blocks=previous;previous=null;$('undo').disabled=true;save();render()
-}
