@@ -12,7 +12,12 @@ const flags=['--headless','--window-size=1400,1100','--disable-background-networ
 if(process.env.CHROME_NO_SANDBOX)flags.push('--no-sandbox')
 const chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[...flags,'about:blank'])
 try{
-const port=await new Promise(resolve=>chrome.stderr.on('data',data=>{const m=String(data).match(/DevTools listening on ws:\/\/127.0.0.1:(\d+)/);if(m)resolve(m[1])}))
+let log=''
+const port=await new Promise(resolve=>chrome.stderr.on('data',data=>{
+  log+=data
+  const m=log.match(/DevTools listening on ws:\/\/127.0.0.1:(\d+)\//)
+  if(m)resolve(m[1])
+}))
 const endpoint='http://127.0.0.1:'+port+'/json'
 let calls=0
 async function tab(path=''){
@@ -154,5 +159,62 @@ t=await tab()
 assert.deepEqual(await pins(),['Shopping list'])
 assert.deepEqual(await texts('#list .star'),['Shopping list'])
 console.log('Pins passed')
+
+// Trash.
+await t.run(()=>{window.confirm=()=>true})
+const trash=()=>texts('#openTrash')
+await act('Shopping list','Move to trash')
+assert.equal(await title(),'Smile curves')
+assert.deepEqual([await list(),await pins(),await trash(),await find('shopping')],[['Lecture 4','Smile curves'],[],['Trash · 1'],[]])
+await find('')
+await undo()
+assert.deepEqual([await list(),await pins(),await trash()],[['Lecture 4','Shopping list','Smile curves'],['Shopping list'],[]])
+await redo()
+assert.deepEqual([await title(),await trash()],['Smile curves',['Trash · 1']])
+// Trash every note. A blank one takes over, and undo brings the last one back.
+await act('Lecture 4','Move to trash')
+await act('Smile curves','Move to trash')
+assert.deepEqual([await list(),await trash()],[['Untitled'],['Trash · 3']])
+await undo()
+assert.equal(await title(),'Smile curves')
+await redo()
+assert.equal(await title(),'')
+await t.close()
+t=await tab()
+await t.run(()=>{window.confirm=()=>true})
+assert.deepEqual([await list(),await trash()],[['Untitled'],['Trash · 3']])
+await click('#openTrash')
+const binned=()=>t.run(()=>[...document.querySelectorAll('#trashList li > div')].map(el=>el.firstChild.data))
+assert.deepEqual(await binned(),['Smile curves','Lecture 4','Shopping list'])
+assert.match((await texts('#trashList small'))[1],/^Library \/ Course · Deleted /)
+// A failed save keeps everything.
+await t.run(()=>{
+  const remove=IDBObjectStore.prototype.delete
+  IDBObjectStore.prototype.delete=function(...args){
+    IDBObjectStore.prototype.delete=remove
+    this.transaction.abort()
+    return {}
+  }
+  window.addEventListener('error',e=>e.preventDefault())
+})
+await click('#trashList li:nth-child(2) .erase')
+assert.equal((await binned()).length,3)
+assert.match((await texts('#trashError'))[0],/Nothing was deleted/)
+await click('#trashList li:nth-child(2) .erase')
+assert.deepEqual((await stored()).images,['shared'])
+assert.equal(await record('lecture'),undefined)
+await click('#trashList li:nth-child(1) button')
+await click('#trashList li:nth-child(1) button')
+assert.deepEqual([await t.run(()=>document.querySelector('#trash').open),await trash()],[false,[]])
+assert.deepEqual(await pins(),['Shopping list'])
+// Undoing the restores returns both notes to the trash. Erasing them leaves nothing to redo.
+await undo()
+await undo()
+assert.deepEqual(await trash(),['Trash · 2'])
+await click('#openTrash')
+await click('#emptyTrash')
+await redo()
+assert.deepEqual([await list(),await trash(),(await stored()).images],[['Untitled'],[],[]])
+console.log('Trash passed')
 //NEXT
 }finally{chrome.kill();web.kill()}

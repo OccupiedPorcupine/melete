@@ -24,6 +24,7 @@
 <button id="move"></button>
 </section>
 <div id="moveStatus" role="status"></div><div id="list"></div>
+<button id="openTrash" hidden>Trash</button>
 </div></section>
 <div id="panelSplit" tabindex="0" role="separator" aria-label="Resize Explorer and Outline" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="80"></div>
 <section class="panel" id="outlinePanel">
@@ -46,6 +47,12 @@
   <section><button id="earlier">↑ Move up</button><button id="later">↓ Move down</button></section>
   <label>Folder<select id="destination"></select></label>
   <button id="confirmMove">Move here</button><button id="cancelMove">Cancel</button>
+</dialog>
+<dialog id="trash" aria-labelledby="trashTitle">
+  <strong id="trashTitle">Trash</strong>
+  <ul id="trashList" role="list"></ul>
+  <div id="trashError" role="alert"></div>
+  <button id="closeTrash">Close</button><button id="emptyTrash">Empty trash</button>
 </dialog>
 <main>
 <header><button id="menu" title="Toggle library" aria-label="Toggle library">☰</button>

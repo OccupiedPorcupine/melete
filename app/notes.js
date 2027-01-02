@@ -17,3 +17,19 @@ export function noteName(note){
   }
   return 'Untitled'
 }
+
+// Older libraries stored a standalone image under its block ID.
+export function imageIds(note){
+  const ids=new Set()
+  for(const b of walk(note.blocks)){
+    if(b.type==='image')ids.add(b.id)
+    for(const part of b.parts||[])if(part.image)ids.add(part.image)
+  }
+  return ids
+}
+
+// Images that only the removed notes use.
+export function orphanedImages(removed,kept){
+  const used=new Set(kept.flatMap(note=>[...imageIds(note)]))
+  return [...new Set(removed.flatMap(note=>[...imageIds(note)]))].filter(id=>!used.has(id))
+}

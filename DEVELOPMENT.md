@@ -18,6 +18,8 @@ In a Body, Enter inserts a line. Command+Enter (Control+Enter on other keyboards
 
 Start a note with Command+Option+N, or Control+Alt+N on other keyboards. It goes to the current folder. A note without a title is listed by its first line of text. Choose Pin in a note's actions menu to keep it above Recent.
 
+Move to trash is in the same menu. Undo brings the note back, and so does Trash under Explorer. Notes stay there until you delete them forever.
+
 Find a note searches titles, headings and body text. Title matches come first. Matches inside a note show an excerpt and open at that block, or at its folded heading.
 
 Notes lists every note. Files starts in the active note’s folder. Choose + Folder to create and enter a folder. Choose + Note in Files to create a note in the current folder. Choose the ellipsis next to a note to reorder it or move it to any folder. Desktop users can drag notes to a folder or between notes. To move a note, open it, navigate to its destination and choose Move here. Use the up arrow to reach the parent folder. On desktop drag the divider, focus it and use arrow keys, or double-click it to reset.

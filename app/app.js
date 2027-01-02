@@ -3,7 +3,8 @@ import {renderOutline,updateOutline} from './outline.js'
 import {bindActions} from './actions.js'
 import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
 import {searchNotes} from './search.js'
-import {noteName} from './notes.js'
+import {noteName,orphanedImages} from './notes.js'
+import {openTrash} from './trash.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
   const worker=navigator.serviceWorker
@@ -97,7 +98,8 @@ function applyHistory(change,value){
     navigate(record?.parent??change.after.parent)
     return
   }
-  const next=record||notes.find(n=>n.id===change.returnTo)||notes[0]
+  const next=[record,notes.find(n=>n.id===change.returnTo)].find(n=>n&&!n.trashed)||nextNote()
+  if(!next)return create(false)
   navigate(next.folder||'')
   if(note.id!==next.id)show(next)
   else{
@@ -143,7 +145,7 @@ $('redo').onclick=()=>replay(true)
 historyButtons()
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
-  if($('noteActions').open||e.target.closest?.('aside input'))return
+  if(document.querySelector('dialog[open]')||e.target.closest?.('aside input'))return
   e.preventDefault()
   replay(e.shiftKey)
 })
@@ -200,11 +202,12 @@ function navigate(key){
   library()
 }
 // Ordering belongs to this device's sidebar, not to the note revision.
+const live=()=>notes.filter(n=>!n.trashed)
 let order=JSON.parse(localStorage.noteOrder||'[]')
 let dragging=null
 function orderedNotes(){
   const rank=new Map(order.map((key,index)=>[key,index]))
-  return [...notes].sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)||b.updated-a.updated)
+  return live().sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)||b.updated-a.updated)
 }
 function reorder(source,target,after){
   if(source===target)return
@@ -230,7 +233,7 @@ function moveNote(n,folder){
   tx.onabort=()=>{n.folder=original;if(n===note)baseline=structuredClone(n);library();$('moveStatus').textContent='Move failed'}
 }
 // Change one field of a stored note without touching its edit time.
-function mark(n,field,value,done){
+function mark(n,field,value,done,failed){
   const original=n[field]
   const before=structuredClone(n)
   const set=next=>{
@@ -247,7 +250,47 @@ function mark(n,field,value,done){
     library()
     done?.()
   }
-  tx.onabort=()=>{set(original);library();$('moveStatus').textContent='Change could not be saved'}
+  tx.onabort=()=>{set(original);library();$('moveStatus').textContent='Change could not be saved';failed?.()}
+}
+const nextNote=()=>recent.map(key=>live().find(n=>n.id===key)).find(Boolean)||orderedNotes()[0]
+function trashNote(n){
+  const name=noteName(n)
+  mark(n,'trashed',Date.now(),()=>{
+    if(n===note){
+      const next=nextNote()
+      if(next)openNote(next)
+      else create(false)
+    }
+    $('moveStatus').textContent='Moved “'+name+'” to trash'
+  })
+}
+const trashed=()=>notes.filter(n=>n.trashed).sort((a,b)=>b.trashed-a.trashed)
+$('openTrash').onclick=()=>openTrash({
+  items:()=>trashed().map(n=>({
+    id:n.id,name:noteName(n),
+    detail:path(n.folder)+' · Deleted '+new Date(n.trashed).toLocaleDateString(undefined,{dateStyle:'medium'})
+  })),
+  restore:key=>new Promise(resolve=>mark(notes.find(n=>n.id===key),'trashed',undefined,resolve,()=>resolve('This note could not be restored.'))),
+  remove:eraseNotes
+})
+// Session history of an erased note goes too, so undo cannot bring back part of it.
+function eraseNotes(keys){
+  const erased=notes.filter(n=>n.trashed&&keys.includes(n.id))
+  const kept=notes.filter(n=>!erased.includes(n))
+  return new Promise(resolve=>{
+    const tx=db.transaction(['notes','images'],'readwrite')
+    for(const n of erased)tx.objectStore('notes').delete(n.id)
+    for(const key of orphanedImages(erased,kept))tx.objectStore('images').delete(key)
+    tx.onabort=()=>resolve('Nothing was deleted. The change could not be saved.')
+    tx.oncomplete=()=>{
+      const gone=new Set(erased.map(n=>n.id))
+      notes.splice(0,notes.length,...notes.filter(n=>!gone.has(n.id)))
+      for(const stack of [past,future])stack.splice(0,stack.length,...stack.filter(change=>!gone.has(change.key)))
+      historyButtons()
+      library()
+      resolve()
+    }
+  })
 }
 function invalidMove(item,parent,all=folders){
   const seen=new Set([item.id])
@@ -345,11 +388,11 @@ function shortcut(n){
   return entry
 }
 function renderRecent(){
-  const found=recent.map(key=>notes.find(n=>n.id===key)).filter(Boolean)
+  const found=recent.map(key=>notes.find(n=>n.id===key)).filter(n=>n&&!n.trashed)
   $('recentBody').replaceChildren(...found.map(shortcut))
 }
 function renderPinned(){
-  const pins=notes.filter(n=>n.pinned).sort((a,b)=>a.pinned-b.pinned)
+  const pins=live().filter(n=>n.pinned).sort((a,b)=>a.pinned-b.pinned)
   $('pinned').hidden=!pins.length
   $('pinned').replaceChildren(...pins.map(shortcut))
   for(const entry of $('pinned').children)entry.classList.add('star')
@@ -448,7 +491,7 @@ function noteRow(n,visible,hit){
   row.append(b,actions)
   bindActions(row,n,{folder:false,label:()=>noteName(n),rename:value=>renameItem(n,false,value),move,extra:[
     [n.pinned?'Unpin':'Pin',()=>mark(n,'pinned',n.pinned?undefined:Date.now())]
-  ]})
+  ],remove:()=>trashNote(n)})
   return row
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
@@ -539,6 +582,9 @@ function library(){
     for(const n of visible)group(n.folder||'').items.push(n)
     renderBranch($('list'),'',groups)
   }
+  const count=trashed().length
+  $('openTrash').hidden=!count
+  $('openTrash').textContent='Trash · '+count
   if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
 }
 $('up').onclick=()=>navigate(findFolder(current)?.parent||'')
@@ -862,14 +908,17 @@ function show(n){
   switchMode('write')
   scrollTo(0,0)
 }
-function create(){
+// An unrecorded note fills an empty library and is not an undo step of its own.
+function create(recorded=true){
   expandPanel('explorer')
   const n={id:id(),folder:current,title:'',blocks:[block()],updated:Date.now()}
   const returnTo=note?.id
   notes.push(n);$('search').value='';show(n)
-  baseline=undefined
-  save()
-  if(returnTo)past.at(-1).returnTo=returnTo
+  if(recorded){
+    baseline=undefined
+    save()
+    if(returnTo)past.at(-1).returnTo=returnTo
+  }else store()
   $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
   $('title').focus()
 }
@@ -916,8 +965,8 @@ function addPhotos(files){
 $('file').onchange=e=>{addPhotos(e.target.files);e.target.value=''}
 document.addEventListener('paste',e=>{if(addPhotos(e.clipboardData.files))e.preventDefault()})
 $('status').textContent='Local only'
-if(notes.length)show(notes.find(n=>n.id===localStorage.last)||notes[0])
-else create()
+if(live().length)show(live().find(n=>n.id===localStorage.last)||live()[0])
+else create(false)
 
 // Keep layout changes atomic. A two-column row has exactly two children.
 function normalize(list){
