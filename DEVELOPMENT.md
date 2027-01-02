@@ -1,10 +1,10 @@
 # Melete
 
-A local-first notebook. Serve only the app directory. For local development run `python3 -m http.server 18430 --bind 127.0.0.1 --directory app` and open http://127.0.0.1:18430/ in a browser. Allow the first load to finish before testing offline. Remote installation requires HTTPS.
+A local-first notebook. See [Architecture](ARCHITECTURE.md) for the data model, design rationale and roadmap. Serve only the app directory. For local development run `python3 -m http.server 18430 --bind 127.0.0.1 --directory app` and open http://127.0.0.1:18430/ in a browser. Allow the first load to finish before testing offline. Remote installation requires HTTPS.
 
 Notes and pictures live in IndexedDB for that browser profile and origin. Keep the same hostname and port. Clearing site data will remove notes. Sync, revision recovery and exports are pending. Use sample content until backups exist. Use one tab at a time.
 
-Select Write and create a chapter. With its heading selected, add a section or press Enter to create text inside it. Paste a screenshot or choose Image. Arrange exposes drag handles and move buttons. On desktop drop at the side of a block for a two-column row. Undo reverses the last arrangement before leaving mode.
+Select Write and create a chapter. Press Enter in a chapter to create a section. Enter in a named section creates a Body inside it. An empty section becomes a Body in place. Paste a screenshot or choose Image at the Body cursor. Arrange exposes drag handles and move buttons. On desktop drop at the side of a block for a two-column row. Undo reverses the last arrangement before leaving mode.
 
 Run `node tests/offline.mjs` from the project root on macOS with Chrome, Node 25 and Python 3. The smoke test uses a temporary Chrome profile and local port 18432. It simulates paste and layout handlers, closes the tab and reopens the notebook after stopping the server.
 
@@ -12,9 +12,9 @@ Increment the shell cache version in app/sw.js whenever shipped shell files chan
 
 ### Writing and organizing
 
-Enter inserts a line. Command+Enter (Control+Enter on other keyboards) splits the block. Start a line with a dash or asterisk and a space for bullets, or a number followed by a period and a space for numbering. Enter on a blank list item ends the list. Backspace or Delete on an empty block removes it, retaining children.
+In a Body, Enter inserts a line. Command+Enter (Control+Enter on other keyboards) splits the block. In a text-only Body, start a line with a dash or asterisk and a space for bullets, or a number followed by a period and a space for numbering. Enter on a blank list item ends the list. Backspace or Delete on an empty block removes it, retaining children.
 
-Notes lists every note. Files starts in the active note’s folder. Choose + Folder to create and enter a folder. The plus button by Melete creates a note in the current folder. To move a note, open it, navigate to its destination and choose Move here. Use the up arrow to reach the parent folder. On desktop drag the divider, focus it and use arrow keys, or double-click it to reset.
+Notes lists every note. Files starts in the active note’s folder. Choose + Folder to create and enter a folder. Choose + Note in Files to create a note in the current folder. Choose the ellipsis next to a note to reorder it or move it to any folder. Desktop users can drag notes to a folder or between notes. To move a note, open it, navigate to its destination and choose Move here. Use the up arrow to reach the parent folder. On desktop drag the divider, focus it and use arrow keys, or double-click it to reset.
 
 ### Updating a cached installation
 
