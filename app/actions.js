@@ -8,11 +8,11 @@ function actionButton(label, handler) {
   return button
 }
 
-export function bindActions(row, item, { folder, rename, addNote, addFolder, move }) {
+export function bindActions(row, item, { folder, label: getLabel, rename, addNote, addFolder, move, extra = [], remove }) {
   const entry = row.firstElementChild
   const trigger = row.lastElementChild
   const name = folder ? item.name : item.title
-  const label = name || 'Untitled'
+  const label = getLabel?.() || name || 'Untitled'
   const key = (folder ? 'folder-' : 'note-') + item.id
   row.dataset.libraryItem = key
   const currentEntry = () => document.querySelector(
@@ -109,7 +109,9 @@ export function bindActions(row, item, { folder, rename, addNote, addFolder, mov
     menuItem('New note here', addNote)
     menuItem('New folder here', addFolder)
   }
+  for (const [text, handler] of extra) menuItem(text, handler)
   menuItem(folder ? 'Move' : 'Move or reorder', move)
+  if (remove) menuItem('Move to trash', remove)
   row.insertBefore(menu, trigger)
 
   function openMenu(x, y) {

@@ -143,3 +143,8 @@ aside #search{margin:3px 0 6px;padding:8px}
 #treeTools{position:sticky;top:0;background:var(--bg);z-index:1}
 #list{padding-bottom:12px}
 @media(max-width:800px){#panelSplit{height:18px}.panelTitle{padding-block:10px}}
+
+.excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;margin-top:3px;font-size:12px;line-height:1.45;color:var(--muted)}
+.excerpt mark{background:none;color:var(--accent);font-weight:600}
+.found{animation:found 2s ease-out}
+@keyframes found{from{background:color-mix(in srgb,var(--accent) 18%,transparent)}}

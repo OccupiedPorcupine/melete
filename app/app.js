@@ -2,6 +2,10 @@ import {expandPanel} from './panels.js'
 import {renderOutline,updateOutline} from './outline.js'
 import {bindActions} from './actions.js'
 import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
+import {searchNotes} from './search.js'
+import {noteName,orphanedImages} from './notes.js'
+import {drawMarks,findLinks,hasMarks,taskAt,toggleLines,toggleTask,typedBox} from './marks.js'
+import {openTrash} from './trash.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
   const worker=navigator.serviceWorker
@@ -95,7 +99,8 @@ function applyHistory(change,value){
     navigate(record?.parent??change.after.parent)
     return
   }
-  const next=record||notes.find(n=>n.id===change.returnTo)||notes[0]
+  const next=[record,notes.find(n=>n.id===change.returnTo)].find(n=>n&&!n.trashed)||nextNote()
+  if(!next)return create(false)
   navigate(next.folder||'')
   if(note.id!==next.id)show(next)
   else{
@@ -141,14 +146,18 @@ $('redo').onclick=()=>replay(true)
 historyButtons()
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
-  if($('noteActions').open||e.target.closest?.('aside input'))return
+  if(document.querySelector('dialog[open]')||e.target.closest?.('aside input'))return
   e.preventDefault()
   replay(e.shiftKey)
 })
 function save(field){
-  const revision=++serial
   note.updated=Date.now()
   trackNote(field)
+  if(!note.title.trim())refreshName()
+  store()
+}
+function store(){
+  const revision=++serial
   $('status').textContent='Saving…'
   const tx=db.transaction(['notes','images'],'readwrite')
   const pending=[...unsaved]
@@ -165,6 +174,11 @@ function button(name,action){
   b.textContent=name
   b.onclick=action
   return b
+}
+// An untitled note is named by its text. Update its rows without rebuilding the sidebar.
+function refreshName(){
+  const name=noteName(note)
+  for(const entry of document.querySelectorAll('[data-note="'+note.id+'"]'))entry.firstChild.data=name
 }
 let recent=JSON.parse(localStorage.recentNotes||'[]')
 let current=folders.some(f=>f.id===localStorage.folder)?localStorage.folder:''
@@ -189,11 +203,12 @@ function navigate(key){
   library()
 }
 // Ordering belongs to this device's sidebar, not to the note revision.
+const live=()=>notes.filter(n=>!n.trashed)
 let order=JSON.parse(localStorage.noteOrder||'[]')
 let dragging=null
 function orderedNotes(){
   const rank=new Map(order.map((key,index)=>[key,index]))
-  return [...notes].sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)||b.updated-a.updated)
+  return live().sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)||b.updated-a.updated)
 }
 function reorder(source,target,after){
   if(source===target)return
@@ -217,6 +232,66 @@ function moveNote(n,folder){
     remember({store:'notes',key:n.id,before,after})
     navigate(folder);$('moveStatus').textContent='Moved to '+path(folder)}
   tx.onabort=()=>{n.folder=original;if(n===note)baseline=structuredClone(n);library();$('moveStatus').textContent='Move failed'}
+}
+// Change one field of a stored note without touching its edit time.
+function mark(n,field,value,done,failed){
+  const original=n[field]
+  const before=structuredClone(n)
+  const set=next=>{
+    if(next===undefined)delete n[field]
+    else n[field]=next
+    if(n===note)baseline=structuredClone(n)
+  }
+  set(value)
+  const after=structuredClone(n)
+  const tx=db.transaction('notes','readwrite')
+  tx.objectStore('notes').put(n)
+  tx.oncomplete=()=>{
+    remember({store:'notes',key:n.id,before,after})
+    library()
+    done?.()
+  }
+  tx.onabort=()=>{set(original);library();$('moveStatus').textContent='Change could not be saved';failed?.()}
+}
+const nextNote=()=>recent.map(key=>live().find(n=>n.id===key)).find(Boolean)||orderedNotes()[0]
+function trashNote(n){
+  const name=noteName(n)
+  mark(n,'trashed',Date.now(),()=>{
+    if(n===note){
+      const next=nextNote()
+      if(next)openNote(next)
+      else create(false)
+    }
+    $('moveStatus').textContent='Moved “'+name+'” to trash'
+  })
+}
+const trashed=()=>notes.filter(n=>n.trashed).sort((a,b)=>b.trashed-a.trashed)
+$('openTrash').onclick=()=>openTrash({
+  items:()=>trashed().map(n=>({
+    id:n.id,name:noteName(n),
+    detail:path(n.folder)+' · Deleted '+new Date(n.trashed).toLocaleDateString(undefined,{dateStyle:'medium'})
+  })),
+  restore:key=>new Promise(resolve=>mark(notes.find(n=>n.id===key),'trashed',undefined,resolve,()=>resolve('This note could not be restored.'))),
+  remove:eraseNotes
+})
+// Session history of an erased note goes too, so undo cannot bring back part of it.
+function eraseNotes(keys){
+  const erased=notes.filter(n=>n.trashed&&keys.includes(n.id))
+  const kept=notes.filter(n=>!erased.includes(n))
+  return new Promise(resolve=>{
+    const tx=db.transaction(['notes','images'],'readwrite')
+    for(const n of erased)tx.objectStore('notes').delete(n.id)
+    for(const key of orphanedImages(erased,kept))tx.objectStore('images').delete(key)
+    tx.onabort=()=>resolve('Nothing was deleted. The change could not be saved.')
+    tx.oncomplete=()=>{
+      const gone=new Set(erased.map(n=>n.id))
+      notes.splice(0,notes.length,...notes.filter(n=>!gone.has(n.id)))
+      for(const stack of [past,future])stack.splice(0,stack.length,...stack.filter(change=>!gone.has(change.key)))
+      historyButtons()
+      library()
+      resolve()
+    }
+  })
 }
 function invalidMove(item,parent,all=folders){
   const seen=new Set([item.id])
@@ -288,7 +363,7 @@ function dropTarget(el,folder){
 function moveDialog(item){
   const folder=findFolder(item.id)
   $('earlier').parentElement.hidden=!!folder
-  $('actionTitle').textContent=folder?item.name:item.title||'Untitled'
+  $('actionTitle').textContent=folder?item.name:noteName(item)
   const destinations=['',...folders.map(f=>f.id)].filter(key=>!folder||!invalidMove(item,key))
   $('destination').replaceChildren(...destinations.map(key=>new Option(path(key),key)))
   $('destination').value=folder?item.parent:item.folder||''
@@ -305,17 +380,23 @@ function openNote(n){
   show(n)
   $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
 }
+function shortcut(n){
+  const entry=button(noteName(n),()=>openNote(n))
+  entry.dataset.note=n.id
+  entry.title=path(n.folder)
+  entry.classList.toggle('active',n===note)
+  draggable(entry,n)
+  return entry
+}
 function renderRecent(){
-  $('recentBody').replaceChildren()
-  for(const key of recent){
-    const n=notes.find(item=>item.id===key)
-    if(!n)continue
-    const entry=button(n.title||'Untitled',()=>openNote(n))
-    entry.title=path(n.folder)
-    entry.classList.toggle('active',n===note)
-    draggable(entry,n)
-    $('recentBody').append(entry)
-  }
+  const found=recent.map(key=>notes.find(n=>n.id===key)).filter(n=>n&&!n.trashed)
+  $('recentBody').replaceChildren(...found.map(shortcut))
+}
+function renderPinned(){
+  const pins=live().filter(n=>n.pinned).sort((a,b)=>a.pinned-b.pinned)
+  $('pinned').hidden=!pins.length
+  $('pinned').replaceChildren(...pins.map(shortcut))
+  for(const entry of $('pinned').children)entry.classList.add('star')
 }
 async function renameItem(item,folder,input){
   const name=input.trim()
@@ -353,12 +434,29 @@ async function renameItem(item,folder,input){
     }
   })
 }
-function noteRow(n,visible){
+function noteRow(n,visible,hit){
   const row=document.createElement('div')
   row.className='noteRow'
-  const b=button(n.title||'Untitled',()=>openNote(n))
+  const b=button(noteName(n),()=>{
+    openNote(n)
+    if(hit){
+      const found=document.getElementById(hit.block)
+      found?.scrollIntoView()
+      found?.classList.add('found')
+    }
+  })
+  if(hit){
+    const excerpt=document.createElement('span')
+    const mark=document.createElement('mark')
+    excerpt.className='excerpt'
+    mark.textContent=hit.excerpt[1]
+    excerpt.append(hit.excerpt[0],mark,hit.excerpt[2])
+    b.append(excerpt)
+  }
+  b.dataset.note=n.id
   b.title=path(n.folder)
   b.classList.toggle('active',n===note)
+  b.classList.toggle('star',!!n.pinned)
   draggable(b,n)
   const canOrder=()=>dragging&&dragging!==n&&!findFolder(dragging.id)&&
     (dragging.folder||'')===(n.folder||'')
@@ -381,7 +479,6 @@ function noteRow(n,visible){
   const actions=button('⋯',null)
   const move=()=>{
     const dialog=$('noteActions')
-    $('actionTitle').textContent=n.title||'Untitled'
     const i=visible.indexOf(n)
     for(const [key,offset] of [['earlier',-1],['later',1]]){
       const target=visible[i+offset]
@@ -390,10 +487,12 @@ function noteRow(n,visible){
     }
     moveDialog(n)
   }
-  actions.setAttribute('aria-label','Move or reorder '+(n.title||'Untitled'))
+  actions.setAttribute('aria-label','Move or reorder '+noteName(n))
   actions.title='Move or reorder'
   row.append(b,actions)
-  bindActions(row,n,{folder:false,rename:value=>renameItem(n,false,value),move})
+  bindActions(row,n,{folder:false,label:()=>noteName(n),rename:value=>renameItem(n,false,value),move,extra:[
+    [n.pinned?'Unpin':'Pin',()=>mark(n,'pinned',n.pinned?undefined:Date.now())]
+  ],remove:()=>trashNote(n)})
   return row
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
@@ -457,9 +556,10 @@ $('list').onkeydown=e=>{
 }
 function library(){
   $('moveStatus').textContent=''
+  renderPinned()
   renderRecent()
   $('list').replaceChildren()
-  const q=$('search').value.trim().toLowerCase()
+  const q=$('search').value.trim()
   $('path').textContent=path(current)
   $('new').title='New note in '+path(current)
   $('addFolder').title='New folder in '+path(current)
@@ -467,10 +567,12 @@ function library(){
   dropTarget($('up'),findFolder(current)?.parent||'')
   $('up').disabled=!current
   $('move').disabled=(note.folder||'')===current
-  $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
-  const visible=orderedNotes().filter(n=>n.title.toLowerCase().includes(q))
+  $('move').textContent='Move “'+noteName(note)+'” here'
+  const {titles:visible,inside}=searchNotes(orderedNotes(),q)
   if(q){
     for(const n of visible)$('list').append(noteRow(n,visible))
+    const matches=inside.map(hit=>hit.note)
+    for(const hit of inside)$('list').append(noteRow(hit.note,matches,hit))
   }else{
     const groups=new Map()
     function group(key){
@@ -481,6 +583,9 @@ function library(){
     for(const n of visible)group(n.folder||'').items.push(n)
     renderBranch($('list'),'',groups)
   }
+  const count=trashed().length
+  $('openTrash').hidden=!count
+  $('openTrash').textContent='Trash · '+count
   if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
 }
 $('up').onclick=()=>navigate(findFolder(current)?.parent||'')
@@ -609,9 +714,14 @@ function mixedBody(el,b,list){
   field.setAttribute('aria-multiline','true')
   field.onfocus=()=>{selected=b.id}
   el.append(field)
-  for(const part of b.parts){
-    if(typeof part==='string')field.append(document.createTextNode(part))
-    else picture(part.image,field)
+  for(const [index,part] of b.parts.entries()){
+    if(typeof part!=='string')picture(part.image,field)
+    else if(mode==='read')drawMarks(field,part,box=>{
+      b.parts[index]=toggleTask(b.parts[index],box)
+      storeRuns(b,b.parts)
+      save()
+    })
+    else field.append(document.createTextNode(part))
   }
   field.oninput=()=>{
     storeRuns(b,readRuns(field))
@@ -632,6 +742,38 @@ function mixedBody(el,b,list){
       removeEmpty(el,b,list,field)
     }
   }
+}
+// Read mode draws tasks and links. Checking a task is its only edit.
+function readBody(el,b){
+  const field=document.createElement('div')
+  field.className='mixed'
+  drawMarks(field,b.text,box=>{b.text=toggleTask(b.text,box);save()})
+  el.append(field)
+}
+// A textarea has no elements to click, so compare the pointer with the measured box.
+const ruler=document.createElement('canvas').getContext('2d')
+// Save a command on its own, so undo does not take the typing before it.
+function commitField(field){
+  locate(field.parentElement.id).b.text=field.value
+  fit(field)
+  save()
+}
+function clickText(e,field){
+  if(mode!=='write'||field.selectionStart!==field.selectionEnd)return
+  const at=field.selectionStart
+  if(e.metaKey||e.ctrlKey){
+    const link=findLinks(field.value).find(link=>at>=link.from&&at<=link.to)
+    if(link)window.open(link.href,'_blank','noopener,noreferrer')
+    return
+  }
+  const line=taskAt(field.value,at)
+  if(!line||at>line.box+1)return
+  ruler.font=getComputedStyle(field).font
+  const left=field.getBoundingClientRect().left+ruler.measureText(line.indent).width
+  const width=ruler.measureText(field.value[line.box]).width
+  if(e.clientX<left-3||e.clientX>left+width+3)return
+  field.setRangeText(toggleTask(field.value,line.box).slice(line.box,line.box+1),line.box,line.box+1,'preserve')
+  commitField(field)
 }
 function splitBody(el,b,list,next){
   if(el.parentElement.matches('.pair')){
@@ -665,6 +807,7 @@ function paint(list,parent,depth=0){
     el.className='unit '+b.type
     el.id=b.id
     if(b.parts)mixedBody(el,b,list)
+    else if(mode==='read'&&b.type==='text'&&hasMarks(b.text))readBody(el,b)
     else if(['text','heading'].includes(b.type)){
       const heading=b.type==='heading'
       const section=heading&&(depth>0||b.section)
@@ -723,10 +866,10 @@ function paint(list,parent,depth=0){
           return
         }
         if(key==='Enter'&&!e.shiftKey){
-          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|[•-]) (.*)$/)
+          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|[•☐☑-]) (.*)$/)
           if(!item)return
           if(!item[3]&&(end===value.length||value[end]==='\n'))replace(offset,end,'')
-          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':line[item[1].length])+' ')
+          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':line[item[1].length].replace('☑','☐'))+' ')
         }
       }
       field.onkeydown=e=>editKey(e,e.key,e.metaKey||e.ctrlKey)
@@ -736,9 +879,16 @@ function paint(list,parent,depth=0){
         if(e.inputType==='deleteContentBackward')editKey(e,'Backspace')
         if(e.inputType==='deleteContentForward')editKey(e,'Delete')
       }
+      if(!heading)field.onclick=e=>clickText(e,field)
       if(!heading)field.addEventListener('input',e=>{
         if(e.isComposing||e.data!==' ')return
         const end=field.selectionStart
+        const typed=typedBox(field.value.slice(0,end))
+        if(typed){
+          field.setRangeText(typed.box,end-typed.length,end,'end')
+          field.oninput()
+          return
+        }
         if(/(^|\n)[ \t]*[*] $/.test(field.value.slice(0,end))){
           field.setRangeText('• ',end-2,end,'end')
           field.oninput()
@@ -804,18 +954,28 @@ function show(n){
   switchMode('write')
   scrollTo(0,0)
 }
-function create(){
+// An unrecorded note fills an empty library and is not an undo step of its own.
+function create(recorded=true){
   expandPanel('explorer')
   const n={id:id(),folder:current,title:'',blocks:[block()],updated:Date.now()}
   const returnTo=note?.id
   notes.push(n);$('search').value='';show(n)
-  baseline=undefined
-  save()
-  if(returnTo)past.at(-1).returnTo=returnTo
+  if(recorded){
+    baseline=undefined
+    save()
+    if(returnTo)past.at(-1).returnTo=returnTo
+  }else store()
   $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
   $('title').focus()
 }
-$('new').onclick=create
+$('new').onclick=()=>create()
+// Browsers keep Command+N, and Option+N alone types an accent on a Mac.
+document.addEventListener('keydown',e=>{
+  if(e.code!=='KeyN'||!e.altKey||e.shiftKey||e.metaKey===e.ctrlKey||e.repeat)return
+  if(e.isComposing||e.getModifierState('AltGraph')||gesture||document.querySelector('dialog[open]'))return
+  e.preventDefault()
+  create()
+})
 $('search').oninput=()=>{expandPanel('explorer');library();$('explorerBody').scrollTop=0}
 $('title').oninput=()=>{note.title=$('title').value;fit($('title'));save('title');library()}
 $('title').onfocus=()=>{selected=null}
@@ -828,6 +988,17 @@ $('title').onkeydown=e=>{
 }
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode)
 for(const name of ['chapter','section','text'])$(name).onclick=()=>insert(name)
+// Keep the selection while the button is pressed.
+$('tasks').onpointerdown=$('tasks').onmousedown=e=>e.preventDefault()
+$('tasks').onclick=()=>{
+  let field=$(selected)?.querySelector(':scope > textarea')
+  if(!field)field=$(insert('text').id).querySelector('textarea')
+  const {selectionStart:start,selectionEnd:end}=field
+  const edit=toggleLines(field.value,start,end)
+  field.focus()
+  field.setRangeText(edit.text,edit.from,edit.to,start===end?'end':'select')
+  commitField(field)
+}
 $('photo').onclick=()=>$('file').click()
 function addPhotos(files){
   const images=[...files].filter(f=>f.type.startsWith('image/'))
@@ -851,8 +1022,8 @@ function addPhotos(files){
 $('file').onchange=e=>{addPhotos(e.target.files);e.target.value=''}
 document.addEventListener('paste',e=>{if(addPhotos(e.clipboardData.files))e.preventDefault()})
 $('status').textContent='Local only'
-if(notes.length)show(notes.find(n=>n.id===localStorage.last)||notes[0])
-else create()
+if(live().length)show(live().find(n=>n.id===localStorage.last)||live()[0])
+else create(false)
 
 // Keep layout changes atomic. A two-column row has exactly two children.
 function normalize(list){

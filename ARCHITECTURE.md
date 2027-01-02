@@ -20,6 +20,10 @@ flowchart LR
 | [index.html](app/index.html) and [style.css](app/style.css) | App shell, light and dark themes, desktop sidebar, phone drawer and mode-specific controls |
 | [app.js](app/app.js) | Library, IndexedDB, note tree, editing commands, drag targets and rendering |
 | [inline.js](app/inline.js) | Convert a mixed Body selection to ordered text and image references, and restore the caret |
+| [search.js](app/search.js) | Match titles and block text in memory and build plain-text excerpts. No DOM access or stored index. |
+| [notes.js](app/notes.js) | Derive display names and image references from a note. |
+| [marks.js](app/marks.js) | Find tasks and links in plain text and draw them in Read. |
+| [trash.js](app/trash.js) | Trash dialog. Restoring and erasing stay in app.js. |
 | [sw.js](app/sw.js) | Install static files as a single shell, activate a complete replacement and discard only old Melete shell caches |
 | [offline.mjs](tests/offline.mjs) | Disposable Chrome profile and loopback server for migration and offline checks |
 
@@ -31,13 +35,17 @@ IndexedDB database `melete` uses schema version 2. Version 1 libraries gain an e
 
 | Store | Key and content |
 | --- | --- |
-| notes | Stable note ID, title, update time, optional folder ID and ordered block tree |
+| notes | Stable note ID, title, update time, optional folder ID, optional pin and trash times and ordered block tree |
 | folders | Stable folder ID, name and parent ID. An empty parent denotes the library root. |
 | images | Stable asset ID mapped to the original binary blob |
 
 The browser origin and profile own this database. Switching hostnames, ports, profiles or browsers can make the library appear empty. Clearing site data or storage eviction can remove it. Keep one editing tab open at a time. Concurrent writers can overwrite one another. Do not depend on this release as the only copy of important material.
 
 Local storage holds the theme, last note, recent note IDs, current folder, sidebar width and manual note order. These are device preferences. Folder membership belongs to note data. Before a manual reorder, notes sort by most recently updated. An active note can move without changing its ID or body. Explorer renders a tree with expanded IDs in local storage. Moving a folder changes only its parent ID after checking for cycles and duplicate names in the same IndexedDB transaction. A Move menu supports keyboard and touch. Inline rename keeps IDs stable and records the change in session history.
+
+### Trash
+
+A trashed note stays in the notes store with a `trashed` time and is left out of Explorer, Recent, pins, ordering and search. Restoring removes the time. Deleting forever removes the record and any image no remaining note uses, in one transaction, and drops its session history. There is no automatic expiry. Sync will need a deletion record for erased notes.
 
 ### Sidebar
 
@@ -55,6 +63,7 @@ Every block has a stable ID and an ordered children array. Moving a heading move
 - Enter in a chapter creates a section. Enter in a named section creates a Body. Enter in an empty section keeps its ID, converts it to a Body and promotes any existing children. Deleting an empty heading also preserves descendants.
 - A Body is stored as type `text`. Enter keeps writing in the same block. Command or Control plus Enter splits at the selection. A split of a direct column child puts the new Body after the row.
 - Text-only bodies use a textarea. A body with images uses a plain-text editable surface. Its ordered `parts` array is authoritative. The `text` field contains the concatenated text. List shortcuts currently apply to text-only bodies. Rich-text marks remain [future work](https://github.com/OccupiedPorcupine/melete/issues/4).
+- Tasks are lines that start with ☐ or ☑. Links are the addresses themselves or `[label](address)`. Both stay in `text` and `parts` as typed. Read draws them as elements built from text and accepts only http, https and mailto. Checking a task is the one content change Read allows.
 - Arrange shows parent guides, insertion hints, and named icon controls for sibling order, nesting, outdenting, stacking and removal. Nest targets a preceding heading. Outdent moves the subtree after its parent. A parent with children requires confirmation to delete. Drag previews apply the same move to a temporary block tree. The original remains the hit target until release. Cancellation discards the preview without saving.
 
 ### Session history
@@ -75,7 +84,7 @@ Command or Control + Z undoes edits across modes. Add Shift to redo. The session
 
 When an image is pasted into a Body, Melete splits the selected text, inserts an asset ID and places the caret after the image. Without an active Body it creates one. Older standalone image blocks upgrade in memory using their original IDs and persist on a subsequent save. No HTML or blob URL is stored. Blob URLs are recreated from IndexedDB and released on note switches.
 
-The note and pending blobs are written in one read-write transaction. The save indicator waits for transaction completion. On failure keep the tab open. There is no durable recovery queue for failed writes yet. Image deletion does not yet reclaim stored blobs. A future cleanup must account for references from retained revisions.
+The note and pending blobs are written in one read-write transaction. The save indicator waits for transaction completion. On failure keep the tab open. There is no durable recovery queue for failed writes yet. Removing an image from a note does not yet reclaim its blob. Erasing a note does. A future cleanup must account for references from retained revisions.
 
 ## Offline updates and verification
 
