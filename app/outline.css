@@ -1,0 +1,39 @@
+#outline .outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#outline .outline-row {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: 30px minmax(0, 1fr);
+  padding-inline-start: min(calc(var(--outline-depth) * 12px), 36px);
+}
+
+#outline .outline-heading {
+  grid-column: 2;
+  min-height: 32px;
+  padding-inline: 6px;
+}
+
+#outline .outline-toggle {
+  grid-column: 1;
+  text-align: center;
+  padding-inline: 0;
+}
+
+#outline .outline-toggle::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  vertical-align: 2px;
+  transform: rotate(-45deg);
+}
+
+#outline .outline-toggle[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}

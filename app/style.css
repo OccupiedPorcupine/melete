@@ -49,8 +49,6 @@ main{margin-left:var(--library)}
 #divider{position:fixed;top:0;bottom:0;left:calc(var(--library) - 4px);width:9px;z-index:4;cursor:col-resize;touch-action:none}
 #divider:hover,#divider:focus-visible{background:linear-gradient(90deg,transparent 40%,var(--accent) 40% 60%,transparent 60%)}
 .closed #divider{display:none}
-nav{display:flex;margin-top:18px;color:var(--muted)}
-nav button{flex:1}
 .crumb{display:flex;align-items:center;gap:6px;margin-top:16px;color:var(--muted);overflow-wrap:anywhere}
 #files .crumb button{width:auto}
 #move,#folderName{width:100%;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
@@ -66,11 +64,17 @@ nav button{flex:1}
 }
 .line strong{display:flex;align-items:center;gap:9px;font-weight:normal}
 
-.create{display:flex;gap:4px;margin-top:18px}
-.create button{flex:1;padding:7px 2px;border:1px solid var(--rule);font-size:13px}
-.create #addFolder{color:var(--fg)}
+aside{container-type:inline-size}
+.create{display:flex;align-items:center;gap:2px;color:var(--muted)}
+aside .line .create button{width:32px;height:34px;display:grid;place-items:center;padding:0}
+.create svg{width:18px;stroke-linecap:round}
+@container (max-width:195px){
+  .line strong{font-size:21px;gap:5px}
+  .line strong img{width:22px;height:22px}
+}
+@media(pointer:coarse){aside .line .create button{width:38px;height:42px}}
 .noteRow{display:flex;align-items:center}
-aside #list .noteRow button:last-child{width:32px;flex:none;text-align:center;padding:6px}
+aside #list .noteRow > button:last-child{width:32px;flex:none;text-align:center;padding:6px}
 .noteRow [draggable]{cursor:grab}
 #moveStatus{color:var(--accent);overflow-wrap:anywhere;font-size:12px}
 dialog{background:var(--bg);color:var(--fg);border:1px solid var(--rule);border-radius:12px;padding:24px;width:min(340px,90vw)}
@@ -100,8 +104,8 @@ dialog select{display:block;width:100%;padding:8px;margin:8px 0 16px;font:inheri
 .mixed img{display:inline-block;max-width:100%;vertical-align:middle;margin:4px;max-height:55vh}
 .arrange .mixed{pointer-events:none}
 #treeTools:not([hidden]),.folderRow{display:flex;align-items:center;font-size:13px}
-aside #treeTools #collapse,aside #list .folderRow button:last-child{width:auto;flex:none;color:var(--muted);font-size:12px}
-aside #list .folderRow button:last-child{width:32px;text-align:center}
+aside #treeTools #collapse,aside #list .folderRow > button:last-child{width:auto;flex:none;color:var(--muted);font-size:12px}
+aside #list .folderRow > button:last-child{width:32px;text-align:center}
 #root{font-weight:600}
 .folderRow .folder{cursor:grab;min-width:0}
 .folder::before{content:'›';display:inline-block;width:12px;margin-right:4px;text-align:center;color:var(--muted);font-size:16px}
@@ -116,3 +120,26 @@ aside button.inside{background:var(--hover);color:var(--accent)}
 #layoutPreview{position:absolute;left:0;right:0;pointer-events:none;display:flow-root}
 #layoutPreview>.unit:first-child{margin-top:0}
 #layoutPreview .landing{outline:1px dashed var(--accent);outline-offset:4px;border-radius:4px;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+
+aside{display:flex;flex-direction:column;gap:3px;padding:16px 14px 10px}
+aside>*{flex:none}
+aside #search{margin:3px 0 6px;padding:8px}
+.panel{display:flex;flex-direction:column;min-height:82px;flex-basis:0}
+.panel.shut{flex:0 0 auto!important;min-height:0}
+.panelTitle{flex:none;text-align:left;text-transform:uppercase;letter-spacing:.12em;font:600 11px system-ui;color:var(--muted);padding:8px 6px}
+.panelTitle::before{content:'›';display:inline-block;width:16px;text-align:center;margin-right:5px;font:15px/1 system-ui;transform:rotate(90deg)}
+.panelTitle[aria-expanded=false]::before{transform:none}
+.panelBody{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;font-size:13px}
+#recentPanel{flex:0 0 auto;min-height:0}
+#recentBody{max-height:min(16vh,112px);color:var(--muted)}
+#recentBody button{padding:6px 10px}
+#explorerBody,#outlineBody{flex:1}
+#panelSplit{height:11px;cursor:row-resize;touch-action:none;background:linear-gradient(transparent 45%,var(--rule) 45% 55%,transparent 55%)}
+#panelSplit:hover,#panelSplit:focus-visible{background:linear-gradient(transparent 40%,var(--accent) 40% 60%,transparent 60%)}
+#files .crumb{margin:0;font-size:12px}
+#files .crumb:has(#up:disabled),#move:disabled{display:none}
+#files #move{font-size:12px;color:var(--accent)}
+#folderForm input{max-width:100%}
+#treeTools{position:sticky;top:0;background:var(--bg);z-index:1}
+#list{padding-bottom:12px}
+@media(max-width:800px){#panelSplit{height:18px}.panelTitle{padding-block:10px}}

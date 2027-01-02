@@ -1,3 +1,6 @@
+import {expandPanel} from './panels.js'
+import {renderOutline,updateOutline} from './outline.js'
+import {bindActions} from './actions.js'
 import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
@@ -93,7 +96,7 @@ function applyHistory(change,value){
     return
   }
   const next=record||notes.find(n=>n.id===change.returnTo)||notes[0]
-  if(browsing)navigate(next.folder||'')
+  navigate(next.folder||'')
   if(note.id!==next.id)show(next)
   else{
     note=next
@@ -138,7 +141,7 @@ $('redo').onclick=()=>replay(true)
 historyButtons()
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z')return
-  if($('noteActions').open||e.target.closest?.('#folderForm,#search'))return
+  if($('noteActions').open||e.target.closest?.('aside input'))return
   e.preventDefault()
   replay(e.shiftKey)
 })
@@ -163,7 +166,7 @@ function button(name,action){
   b.onclick=action
   return b
 }
-let browsing=localStorage.libraryView!=='notes'
+let recent=JSON.parse(localStorage.recentNotes||'[]')
 let current=folders.some(f=>f.id===localStorage.folder)?localStorage.folder:''
 const findFolder=key=>folders.find(f=>f.id===key)
 function path(key){
@@ -296,20 +299,69 @@ function moveDialog(item){
   }
   $('noteActions').showModal()
 }
+function openNote(n){
+  expandPanel('explorer')
+  navigate(n.folder||'')
+  show(n)
+  $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
+}
+function renderRecent(){
+  $('recentBody').replaceChildren()
+  for(const key of recent){
+    const n=notes.find(item=>item.id===key)
+    if(!n)continue
+    const entry=button(n.title||'Untitled',()=>openNote(n))
+    entry.title=path(n.folder)
+    entry.classList.toggle('active',n===note)
+    draggable(entry,n)
+    $('recentBody').append(entry)
+  }
+}
+async function renameItem(item,folder,input){
+  const name=input.trim()
+  if(!name||name.includes('/'))return 'Enter a name without a slash.'
+  const prop=folder?'name':'title'
+  if(name===item[prop])return
+  const store=folder?'folders':'notes'
+  const before=structuredClone(item)
+  const after={...before,[prop]:name}
+  if(!folder)after.updated=Date.now()
+  return new Promise(resolve=>{
+    const tx=db.transaction(store,'readwrite')
+    const table=tx.objectStore(store)
+    let reason
+    if(folder){
+      table.getAll().onsuccess=e=>{
+        if(e.target.result.some(f=>f.id!==item.id&&f.parent===item.parent&&f.name.toLowerCase()===name.toLowerCase())){
+          reason='This folder name is already taken.'
+          tx.abort()
+        }else table.put(after)
+      }
+    }else table.put(after)
+    tx.onabort=()=>resolve(reason||'Could not save this name.')
+    tx.oncomplete=()=>{
+      remember({store,key:item.id,before,after})
+      item[prop]=name
+      if(!folder)item.updated=after.updated
+      if(item===note){
+        baseline=structuredClone(note)
+        $('title').value=name
+        fit($('title'))
+      }
+      library()
+      resolve()
+    }
+  })
+}
 function noteRow(n,visible){
   const row=document.createElement('div')
   row.className='noteRow'
-  const b=button(n.title||'Untitled',()=>{
-    reveal(n.folder)
-    if(browsing)navigate(n.folder||'')
-    show(n)
-    $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
-  })
+  const b=button(n.title||'Untitled',()=>openNote(n))
   b.title=path(n.folder)
   b.classList.toggle('active',n===note)
   draggable(b,n)
   const canOrder=()=>dragging&&dragging!==n&&!findFolder(dragging.id)&&
-    (!browsing||(dragging.folder||'')===(n.folder||''))
+    (dragging.folder||'')===(n.folder||'')
   const below=e=>e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2
   const clear=()=>row.classList.remove('before','after')
   row.ondragover=e=>{
@@ -326,7 +378,8 @@ function noteRow(n,visible){
     reorder(dragging,n,below(e))
     dragging=null
   }
-  const actions=button('⋯',()=>{
+  const actions=button('⋯',null)
+  const move=()=>{
     const dialog=$('noteActions')
     $('actionTitle').textContent=n.title||'Untitled'
     const i=visible.indexOf(n)
@@ -336,10 +389,11 @@ function noteRow(n,visible){
       $(key).onclick=()=>{dialog.close();reorder(n,target,offset>0)}
     }
     moveDialog(n)
-  })
+  }
   actions.setAttribute('aria-label','Move or reorder '+(n.title||'Untitled'))
   actions.title='Move or reorder'
   row.append(b,actions)
+  bindActions(row,n,{folder:false,rename:value=>renameItem(n,false,value),move})
   return row
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
@@ -369,6 +423,11 @@ function renderBranch(container,key,groups){
     menu.setAttribute('aria-label','Move folder '+f.name)
     menu.title='Move folder'
     row.append(entry,menu)
+    bindActions(row,f,{
+      folder:true,rename:value=>renameItem(f,true,value),move:()=>moveDialog(f),
+      addNote:()=>{navigate(f.id);create()},
+      addFolder:()=>{navigate(f.id);startFolder()}
+    })
     container.append(row)
     if(open){
       const children=document.createElement('div')
@@ -398,22 +457,19 @@ $('list').onkeydown=e=>{
 }
 function library(){
   $('moveStatus').textContent=''
-  $('notesTab').setAttribute('aria-pressed',String(!browsing))
-  $('filesTab').setAttribute('aria-pressed',String(browsing))
-  $('files').hidden=!browsing
+  renderRecent()
   $('list').replaceChildren()
-  const q=$('search').value.toLowerCase()
-  if(browsing){
-    $('path').textContent=path(current)
-    dropTarget($('path'),current)
-    dropTarget($('up'),findFolder(current)?.parent||'')
-    $('up').disabled=!current
-    $('move').disabled=(note.folder||'')===current
-    $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
-  }
-  $('treeTools').hidden=!browsing
+  const q=$('search').value.trim().toLowerCase()
+  $('path').textContent=path(current)
+  $('new').title='New note in '+path(current)
+  $('addFolder').title='New folder in '+path(current)
+  dropTarget($('path'),current)
+  dropTarget($('up'),findFolder(current)?.parent||'')
+  $('up').disabled=!current
+  $('move').disabled=(note.folder||'')===current
+  $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
   const visible=orderedNotes().filter(n=>n.title.toLowerCase().includes(q))
-  if(!browsing||q){
+  if(q){
     for(const n of visible)$('list').append(noteRow(n,visible))
   }else{
     const groups=new Map()
@@ -427,19 +483,12 @@ function library(){
   }
   if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
 }
-for(const tab of ['notesTab','filesTab'])$(tab).onclick=()=>{
-  browsing=tab==='filesTab'
-  localStorage.libraryView=browsing?'files':'notes'
-  navigate(browsing?note.folder||'':current)
-}
 $('up').onclick=()=>navigate(findFolder(current)?.parent||'')
 $('move').onclick=()=>moveNote(note,current)
-$('addFolder').onclick=()=>{
-  if(!browsing){
-    browsing=true
-    localStorage.libraryView='files'
-    navigate('')
-  }
+$('addFolder').onclick=startFolder
+function startFolder(){
+  expandPanel('explorer')
+  $('explorerBody').scrollTop=0
   $('folderName').setCustomValidity('')
   $('folderForm').hidden=false
   $('folderName').value=''
@@ -463,6 +512,7 @@ $('folderForm').onsubmit=e=>{
     remember({store:'folders',key:folder.id,after:folder})
     folders.push(folder)
     navigate(folder.id)
+    $('folder-'+folder.id)?.scrollIntoView({block:'nearest'})
   }
   tx.onabort=()=>{$('status').textContent='Folder could not be saved'}
 }
@@ -696,10 +746,7 @@ function paint(list,parent,depth=0){
       })
       el.append(field)
       if(b.type==='heading'){
-        const link=button(b.text||'Heading',()=>el.scrollIntoView())
-        link.style.paddingLeft=(10+depth*12)+'px'
-        if(!parent.closest('#layoutPreview'))$('outline').append(link)
-        field.addEventListener('input',()=>link.textContent=b.text||'Heading')
+        field.addEventListener('input',()=>updateOutline(b.id,b.text))
         const toggle=button(b.folded?'›':'⌄',()=>{b.folded=!b.folded;save();render()})
         toggle.className='fold'
         toggle.setAttribute('aria-label','Toggle section')
@@ -710,9 +757,27 @@ function paint(list,parent,depth=0){
     if(!b.folded||mode==='arrange')paint(b.children,el,depth+(b.type==='heading'?1:0))
   }
 }
+function goToHeading(key){
+  function revealHeading(blocks){
+    for(const b of blocks){
+      if(b.id===key)return true
+      if(revealHeading(b.children)){
+        if(b.folded)b.folded=false
+        return true
+      }
+    }
+    return false
+  }
+  if(!$(key)&&revealHeading(note.blocks)){
+    save()
+    render()
+  }
+  if(innerWidth<=800)document.body.classList.add('closed')
+  $(key)?.scrollIntoView({block:'start'})
+}
 function render(){
   $('blocks').replaceChildren()
-  $('outline').replaceChildren()
+  renderOutline(note,goToHeading)
   $('title').value=note.title
   $('title').readOnly=mode!=='write'
   paint(note.blocks,$('blocks'))
@@ -732,22 +797,26 @@ function show(n){
   selected=null
   note=n
   baseline=structuredClone(n)
+  recent=[n.id,...recent.filter(key=>key!==n.id)].slice(0,8)
+  localStorage.recentNotes=JSON.stringify(recent)
   localStorage.last=n.id
   if(innerWidth<=800)document.body.classList.add('closed')
   switchMode('write')
   scrollTo(0,0)
 }
 function create(){
-  const n={id:id(),folder:browsing?current:'',title:'',blocks:[block()],updated:Date.now()}
+  expandPanel('explorer')
+  const n={id:id(),folder:current,title:'',blocks:[block()],updated:Date.now()}
   const returnTo=note?.id
   notes.push(n);$('search').value='';show(n)
   baseline=undefined
   save()
   if(returnTo)past.at(-1).returnTo=returnTo
+  $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
   $('title').focus()
 }
 $('new').onclick=create
-$('search').oninput=library
+$('search').oninput=()=>{expandPanel('explorer');library();$('explorerBody').scrollTop=0}
 $('title').oninput=()=>{note.title=$('title').value;fit($('title'));save('title');library()}
 $('title').onfocus=()=>{selected=null}
 $('title').onkeydown=e=>{

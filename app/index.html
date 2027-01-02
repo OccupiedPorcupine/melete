@@ -1,16 +1,34 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Melete</title><link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="outline.css"><link rel="stylesheet" href="actions.css">
 <body>
-<aside><div class="line"><strong><img src="icon.svg" width="29" height="29" alt="">Melete</strong></div>
-<section class="create"><button id="new">＋ Note</button><button id="addFolder">＋ Folder</button></section>
-<nav><button id="notesTab">Notes</button><button id="filesTab">Files</button></nav>
-<section id="files" hidden>
+<aside><div class="line"><strong><img src="icon.svg" width="29" height="29" alt="">Melete</strong>
+<section class="create" aria-label="Create">
+<button id="new" title="New note" aria-label="New note"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M9 15l1-4L19 2l3 3-9 9-4 1ZM17 4l3 3"/></svg></button>
+<button id="addFolder" title="New folder" aria-label="New folder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM12 10.5v6M9 13.5h6"/></svg></button>
+</section></div>
+<input type="search" placeholder="Find a note" aria-label="Find a note" id="search">
+<section class="panel" id="recentPanel">
+<button class="panelTitle" id="recentToggle" aria-controls="recentBody">Recent</button>
+<div id="recentBody" class="panelBody"></div>
+</section>
+<section class="panel" id="explorerPanel">
+<button class="panelTitle" id="explorerToggle" aria-controls="explorerBody">Explorer</button>
+<div id="explorerBody" class="panelBody">
+<div id="treeTools"><button id="root" title="Library root">Library</button><button id="collapse">Collapse all</button></div>
+<section id="files">
 <div class="crumb"><button id="up" aria-label="Parent folder">↑</button><span id="path"></span></div>
 <form hidden id="folderForm"><input id="folderName" aria-label="Folder name" required maxlength="80" placeholder="Folder name"><button>Create</button><button type="button" id="cancelFolder">Cancel</button></form>
 <button id="move"></button>
 </section>
-<input type="search" placeholder="Find a note" aria-label="Find a note" id="search"><div id="moveStatus" role="status"></div><div id="treeTools" hidden><button id="root">Library</button><button id="collapse">Collapse all</button></div><div id="list"></div><small>ON THIS PAGE</small><div id="outline"></div></aside>
+<div id="moveStatus" role="status"></div><div id="list"></div>
+</div></section>
+<div id="panelSplit" tabindex="0" role="separator" aria-label="Resize Explorer and Outline" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="80"></div>
+<section class="panel" id="outlinePanel">
+<button class="panelTitle" id="outlineToggle" aria-controls="outlineBody">Outline</button>
+<div id="outlineBody" class="panelBody"><div id="outline"></div></div>
+</section></aside>
 <div id="divider" role="separator" tabindex="0" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="440"></div>
 <dialog id="noteActions" aria-labelledby="actionTitle">
   <strong id="actionTitle"></strong>
