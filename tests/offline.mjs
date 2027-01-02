@@ -70,6 +70,8 @@ const keyboard=await t.evaljs(`(()=>{
  const result=[]
  type('* ');result.push(field.value)
  type('- ');result.push(field.value)
+ type('- one');press(field,'Enter');result.push(field.value)
+ type('• one');press(field,'Enter');result.push(field.value)
  type('1. one');press(field,'Enter');result.push(field.value)
  press(field,'Enter');result.push(field.value)
  type('ordinary');result.push(press(field,'Enter'))
@@ -85,7 +87,7 @@ const keyboard=await t.evaljs(`(()=>{
  result.push(document.querySelectorAll('.text').length)
  return result
 })()`)
-assert.deepEqual(keyboard,['• ','• ','1. one\n2. ','1. one\n',true,2,1,true,0])
+assert.deepEqual(keyboard,['• ','- ','- one\n- ','• one\n• ','1. one\n2. ','1. one\n',true,2,1,true,0])
 await t.evaljs(`(()=>{
 const fill=(el,text)=>{el.value=text;el.dispatchEvent(new Event('input'))}
 fill(document.querySelector('#title'),'Smoke test')

@@ -565,10 +565,10 @@ function paint(list,parent,depth=0){
           return
         }
         if(key==='Enter'&&!e.shiftKey){
-          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|•) (.*)$/)
+          const item=line.match(/^(\s*)(?:([0-9]{1,8})\.|[•-]) (.*)$/)
           if(!item)return
           if(!item[3]&&(end===value.length||value[end]==='\n'))replace(offset,end,'')
-          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':'•')+' ')
+          else replace(start,end,'\n'+item[1]+(item[2]?Number(item[2])+1+'.':line[item[1].length])+' ')
         }
       }
       field.onkeydown=e=>editKey(e,e.key,e.metaKey||e.ctrlKey)
@@ -581,7 +581,7 @@ function paint(list,parent,depth=0){
       if(!heading)field.addEventListener('input',e=>{
         if(e.isComposing||e.data!==' ')return
         const end=field.selectionStart
-        if(/(^|\n)[ \t]*[-*] $/.test(field.value.slice(0,end))){
+        if(/(^|\n)[ \t]*[*] $/.test(field.value.slice(0,end))){
           field.setRangeText('• ',end-2,end,'end')
           field.oninput()
         }
