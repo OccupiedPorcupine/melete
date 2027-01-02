@@ -19,3 +19,5 @@ Notes lists every note. Files starts in the active note’s folder. Choose + Fol
 ### Updating a cached installation
 
 Return to the same browser profile and origin. For example, localhost and 127.0.0.1 have separate libraries even on the same port. Never clear site data to fix an outdated interface. With the server online, refresh, wait until edits have saved and refresh once more after the new worker activates. Close older tabs at that origin if they block a database upgrade. Newer releases show a refresh action when an update takes control. A fresh shell replaces only obsolete Melete shell caches. It does not delete IndexedDB.
+
+See [model selection and delegation guidance](codex.md) for agent-assisted development.

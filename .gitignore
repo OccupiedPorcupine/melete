@@ -8,3 +8,4 @@
 **/*.sqlite*
 **/.DS_Store
 !/ARCHITECTURE.md
+!/codex.md
