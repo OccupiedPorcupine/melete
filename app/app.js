@@ -81,7 +81,97 @@ function navigate(key){
   $('folderForm').hidden=true
   library()
 }
+// Ordering belongs to this device's sidebar, not to the note revision.
+let order=JSON.parse(localStorage.noteOrder||'[]')
+let dragging=null
+function orderedNotes(){
+  const rank=new Map(order.map((key,index)=>[key,index]))
+  return [...notes].sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)||b.updated-a.updated)
+}
+function reorder(source,target,after){
+  if(source===target)return
+  const ids=orderedNotes().filter(n=>n!==source).map(n=>n.id)
+  ids.splice(ids.indexOf(target.id)+Number(after),0,source.id)
+  localStorage.noteOrder=JSON.stringify(ids)
+  order=ids
+  library()
+}
+function moveNote(n,folder){
+  if((n.folder||'')===folder)return
+  const original=n.folder
+  n.folder=folder
+  const tx=db.transaction('notes','readwrite')
+  tx.objectStore('notes').put(n)
+  tx.oncomplete=()=>{library();$('moveStatus').textContent='Moved to '+path(folder)}
+  tx.onabort=()=>{n.folder=original;library();$('moveStatus').textContent='Move failed'}
+}
+function dropTarget(el,folder){
+  el.ondragover=e=>{
+    if(!dragging)return
+    e.preventDefault()
+    el.classList.add('inside')
+  }
+  el.ondragleave=()=>el.classList.remove('inside')
+  el.ondrop=e=>{
+    el.classList.remove('inside')
+    if(!dragging)return
+    e.preventDefault()
+    moveNote(dragging,folder)
+  }
+}
+function noteRow(n,visible){
+  const row=document.createElement('div')
+  row.className='noteRow'
+  const b=button(n.title||'Untitled',()=>show(n))
+  b.title=path(n.folder)
+  b.classList.toggle('active',n===note)
+  b.draggable=true
+  b.ondragstart=e=>{
+    dragging=n
+    e.dataTransfer.setData('application/x-melete-note',n.id)
+    e.dataTransfer.effectAllowed='move'
+  }
+  b.ondragend=()=>{dragging=null}
+  const below=e=>e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2
+  const clear=()=>row.classList.remove('before','after')
+  row.ondragover=e=>{
+    if(!dragging||dragging===n)return
+    e.preventDefault()
+    clear()
+    row.classList.add(below(e)?'after':'before')
+  }
+  row.ondragleave=clear
+  row.ondrop=e=>{
+    clear()
+    if(!dragging)return
+    e.preventDefault()
+    reorder(dragging,n,below(e))
+    dragging=null
+  }
+  const actions=button('⋯',()=>{
+    const dialog=$('noteActions')
+    $('actionTitle').textContent=n.title||'Untitled'
+    const i=visible.indexOf(n)
+    for(const [key,offset] of [['earlier',-1],['later',1]]){
+      const target=visible[i+offset]
+      $(key).disabled=!target
+      $(key).onclick=()=>{dialog.close();reorder(n,target,offset>0)}
+    }
+    const destinations=['',...folders.map(f=>f.id)]
+    $('destination').replaceChildren(...destinations.map(key=>new Option(path(key),key)))
+    $('destination').value=n.folder||''
+    $('confirmMove').onclick=()=>{dialog.close();moveNote(n,$('destination').value)}
+    dialog.showModal()
+  })
+  actions.setAttribute('aria-label','Move or reorder '+(n.title||'Untitled'))
+  actions.title='Move or reorder'
+  row.append(b,actions)
+  return row
+}
+$('cancelMove').onclick=()=>$('noteActions').close()
+$('cancelFolder').onclick=()=>$('folderForm').hidden=true
 function library(){
+  $('moveStatus').textContent=''
   $('notesTab').setAttribute('aria-pressed',String(!browsing))
   $('filesTab').setAttribute('aria-pressed',String(browsing))
   $('files').hidden=!browsing
@@ -89,23 +179,21 @@ function library(){
   const q=$('search').value.toLowerCase()
   if(browsing){
     $('path').textContent=path(current)
+    dropTarget($('path'),current)
+    dropTarget($('up'),findFolder(current)?.parent||'')
     $('up').disabled=!current
     $('move').disabled=(note.folder||'')===current
     $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
     for(const f of folders.filter(f=>f.parent===current).sort((a,b)=>a.name.localeCompare(b.name))){
       const child=button('▸  '+f.name,()=>navigate(f.id))
       child.className='folder'
+      dropTarget(child,f.id)
       $('list').append(child)
     }
   }
-  for(const n of [...notes].sort((a,b)=>b.updated-a.updated)){
-    if(browsing&&(n.folder||'')!==current)continue
-    if(!n.title.toLowerCase().includes(q))continue
-    const b=button(n.title||'Untitled',()=>show(n))
-    b.title=path(n.folder)
-    b.classList.toggle('active',n===note)
-    $('list').append(b)
-  }
+  const visible=orderedNotes().filter(n=>
+    (!browsing||(n.folder||'')===current)&&n.title.toLowerCase().includes(q))
+  for(const n of visible)$('list').append(noteRow(n,visible))
   if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
 }
 for(const tab of ['notesTab','filesTab'])$(tab).onclick=()=>{
@@ -114,8 +202,14 @@ for(const tab of ['notesTab','filesTab'])$(tab).onclick=()=>{
   navigate(browsing?note.folder||'':current)
 }
 $('up').onclick=()=>navigate(findFolder(current)?.parent||'')
-$('move').onclick=()=>{note.folder=current;save();library()}
+$('move').onclick=()=>moveNote(note,current)
 $('addFolder').onclick=()=>{
+  if(!browsing){
+    browsing=true
+    localStorage.libraryView='files'
+    navigate('')
+  }
+  $('folderName').setCustomValidity('')
   $('folderForm').hidden=false
   $('folderName').value=''
   $('folderName').focus()

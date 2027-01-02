@@ -63,3 +63,17 @@ nav button{flex:1}
   #search{font-size:16px}
 }
 .line strong{display:flex;align-items:center;gap:9px;font-weight:normal}
+
+.create{display:flex;gap:4px;margin-top:18px}
+.create button{flex:1;padding:7px 2px;border:1px solid var(--rule);font-size:13px}
+.create #addFolder{color:var(--fg)}
+.noteRow{display:flex;align-items:center}
+aside #list .noteRow button:last-child{width:32px;flex:none;text-align:center;padding:6px}
+.noteRow [draggable]{cursor:grab}
+#moveStatus{color:var(--accent);overflow-wrap:anywhere;font-size:12px}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--rule);border-radius:12px;padding:24px;width:min(340px,90vw)}
+dialog::backdrop{background:#0008}
+dialog strong{display:block;overflow-wrap:anywhere}
+dialog section{margin:16px 0}
+dialog select{display:block;width:100%;padding:8px;margin:8px 0 16px;font:inherit}
+#confirmMove{background:var(--hover);color:var(--accent)}
