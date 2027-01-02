@@ -232,13 +232,18 @@ function paint(list,parent,depth=0){
           field.setRangeText(content,from,to,'end')
           field.oninput()
         }
-        if((key==='Backspace'||key==='Delete')&&!value.length){
+        if((key==='Backspace'||key==='Delete')&&!value.trim()){
           e.preventDefault()
           const fields=[...document.querySelectorAll('#blocks textarea')]
           const index=fields.indexOf(field)
           const neighbor=fields[index-1]||fields[index+1]
           const nextId=neighbor?.parentElement.id
-          list.splice(list.indexOf(b),1,...b.children)
+          const row=el.parentElement.closest('.pair')
+          if(row&&list===locate(row.id).b.children&&b.children.length>1){
+            const pair=locate(row.id)
+            list.splice(list.indexOf(b),1,...b.children)
+            pair.list.splice(pair.i,1,...list)
+          }else list.splice(list.indexOf(b),1,...b.children)
           normalize(note.blocks)
           save();render()
           if(nextId&&document.getElementById(nextId)?.querySelector('textarea'))focusBlock(nextId)
@@ -270,6 +275,7 @@ function paint(list,parent,depth=0){
         if(!e.cancelable)return
         if(e.inputType==='insertLineBreak')editKey(e,'Enter')
         if(e.inputType==='deleteContentBackward')editKey(e,'Backspace')
+        if(e.inputType==='deleteContentForward')editKey(e,'Delete')
       }
       field.addEventListener('input',e=>{
         if(e.isComposing||e.data!==' ')return

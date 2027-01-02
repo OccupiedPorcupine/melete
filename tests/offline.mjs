@@ -76,9 +76,15 @@ const keyboard=await t.evaljs(`(()=>{
  result.push(document.querySelectorAll('.text').length)
  press(document.activeElement,'Backspace')
  result.push(document.querySelectorAll('.text').length)
+ const remaining=document.querySelector('.text textarea')
+ press(remaining,'Backspace')
+ result.push(remaining.isConnected)
+ remaining.value='  '
+ press(remaining,'Delete')
+ result.push(document.querySelectorAll('.text').length)
  return result
 })()`)
-assert.deepEqual(keyboard,['• ','• ','1. one\n2. ','1. one\n',true,2,1])
+assert.deepEqual(keyboard,['• ','• ','1. one\n2. ','1. one\n',true,2,1,true,0])
 await t.evaljs(`(()=>{
 const fill=(el,text)=>{el.value=text;el.dispatchEvent(new Event('input'))}
 fill(document.querySelector('#title'),'Smoke test')
