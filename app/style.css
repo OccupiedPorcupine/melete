@@ -40,3 +40,25 @@ img{display:block;max-width:100%;max-height:72vh;margin:auto}
 .closed aside{display:none}.closed main{margin-left:0}
 @media(max-width:800px){main{margin:0;padding:0 17px 35vh 39px}aside{box-shadow:10px 0 50px #0005}body:not(.closed) #menu{position:fixed;left:250px;background:var(--hover)}.pair{display:block}header{gap:0}header button{padding:6px}#status{font-size:10px}article{margin-top:30px}}
 .pair>.actions{grid-column:1/-1}.arrange .pair{padding-top:38px;row-gap:8px;border-top:1px solid var(--rule)}.arrange .pair>.actions{position:absolute;top:0}.arrange textarea{pointer-events:none}.arrange .heading{border-top:1px dashed var(--rule);padding-top:6px}
+
+:root{--library:245px}
+aside{width:var(--library)}
+main{margin-left:var(--library)}
+#divider{position:fixed;top:0;bottom:0;left:calc(var(--library) - 4px);width:9px;z-index:4;cursor:col-resize;touch-action:none}
+#divider:hover,#divider:focus-visible{background:linear-gradient(90deg,transparent 40%,var(--accent) 40% 60%,transparent 60%)}
+.closed #divider{display:none}
+nav{display:flex;margin-top:18px;color:var(--muted)}
+nav button{flex:1}
+.crumb{display:flex;align-items:center;gap:6px;margin-top:16px;color:var(--muted);overflow-wrap:anywhere}
+#files .crumb button{width:auto}
+#move,#folderName{width:100%;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#folderName{padding:8px;font-size:16px;background:var(--hover)}
+#move,#addFolder,#list{color:var(--muted);font-size:13px}
+#list .folder{color:var(--fg);font-weight:550}
+@media(max-width:800px){
+  main{margin-left:0}
+  aside{width:min(75vw,290px)}
+  body:not(.closed) #menu{left:min(76vw,295px)}
+  #divider{display:none}
+  #search{font-size:16px}
+}

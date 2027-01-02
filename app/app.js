@@ -17,12 +17,17 @@ const request = req => new Promise((resolve,reject)=>{
   req.onsuccess=()=>resolve(req.result)
   req.onerror=()=>reject(req.error)
 })
-const open = indexedDB.open('melete',1)
-open.onupgradeneeded=()=>{
+const open = indexedDB.open('melete',2)
+open.onblocked=()=>{$('status').textContent='Close older Melete tabs to upgrade'}
+open.onupgradeneeded=e=>{
+  open.result.createObjectStore('folders',{keyPath:'id'})
+  if(e.oldVersion>=1)return
   open.result.createObjectStore('notes',{keyPath:'id'})
   open.result.createObjectStore('images')
 }
 const db=await request(open)
+db.onversionchange=()=>{db.close();location.reload()}
+const folders=await request(db.transaction('folders').objectStore('folders').getAll())
 const notes=await request(db.transaction('notes').objectStore('notes').getAll())
 let previous,note,mode='write',selected,serial=0
 const unsaved=new Map(), urls=new Map()
@@ -46,16 +51,98 @@ function button(name,action){
   b.onclick=action
   return b
 }
+let browsing=localStorage.libraryView==='files'
+let current=folders.some(f=>f.id===localStorage.folder)?localStorage.folder:''
+const findFolder=key=>folders.find(f=>f.id===key)
+function path(key){
+  const parts=[]
+  for(let f=findFolder(key);f;f=findFolder(f.parent))parts.unshift(f.name)
+  return ['Library',...parts].join(' / ')
+}
+function navigate(key){
+  current=key
+  localStorage.folder=key
+  $('search').value=''
+  $('folderForm').hidden=true
+  library()
+}
 function library(){
+  $('notesTab').setAttribute('aria-pressed',String(!browsing))
+  $('filesTab').setAttribute('aria-pressed',String(browsing))
+  $('files').hidden=!browsing
   $('list').replaceChildren()
   const q=$('search').value.toLowerCase()
+  if(browsing){
+    $('path').textContent=path(current)
+    $('up').disabled=!current
+    $('move').disabled=(note.folder||'')===current
+    $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
+    for(const f of folders.filter(f=>f.parent===current).sort((a,b)=>a.name.localeCompare(b.name))){
+      const child=button('▸  '+f.name,()=>navigate(f.id))
+      child.className='folder'
+      $('list').append(child)
+    }
+  }
   for(const n of [...notes].sort((a,b)=>b.updated-a.updated)){
+    if(browsing&&(n.folder||'')!==current)continue
     if(!n.title.toLowerCase().includes(q))continue
     const b=button(n.title||'Untitled',()=>show(n))
+    b.title=path(n.folder)
     b.classList.toggle('active',n===note)
     $('list').append(b)
   }
+  if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
 }
+for(const tab of ['notesTab','filesTab'])$(tab).onclick=()=>{
+  browsing=tab==='filesTab'
+  localStorage.libraryView=browsing?'files':'notes'
+  navigate(browsing?note.folder||'':current)
+}
+$('up').onclick=()=>navigate(findFolder(current)?.parent||'')
+$('move').onclick=()=>{note.folder=current;save();library()}
+$('addFolder').onclick=()=>{
+  $('folderForm').hidden=false
+  $('folderName').value=''
+  $('folderName').focus()
+}
+$('folderName').onkeydown=e=>{if(e.key==='Escape')$('folderForm').hidden=true}
+$('folderName').oninput=e=>e.target.setCustomValidity('')
+$('folderForm').onsubmit=e=>{
+  e.preventDefault()
+  const input=$('folderName'),name=input.value.trim()
+  if(!name||name.includes('/')||folders.some(f=>f.parent===current&&f.name.toLowerCase()===name.toLowerCase())){
+    input.setCustomValidity('Use a unique folder name without a slash.')
+    input.reportValidity()
+    return
+  }
+  const folder={id:id(),name,parent:current}
+  const tx=db.transaction('folders','readwrite')
+  tx.objectStore('folders').add(folder)
+  $('folderForm').hidden=true
+  tx.oncomplete=()=>{folders.push(folder);navigate(folder.id)}
+  tx.onabort=()=>{$('status').textContent='Folder could not be saved'}
+}
+const divider=$('divider')
+function setWidth(value){
+  const width=Math.round(Math.max(200,Math.min(value,440,innerWidth*.45)))
+  document.documentElement.style.setProperty('--library',width+'px')
+  divider.setAttribute('aria-valuenow',width)
+}
+function resizeSidebar(value){
+  setWidth(value)
+  localStorage.libraryWidth=divider.getAttribute('aria-valuenow')
+}
+const restoreWidth=()=>setWidth(Number(localStorage.libraryWidth)||245)
+restoreWidth()
+window.addEventListener('resize',restoreWidth)
+divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId)
+divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))resizeSidebar(e.clientX)}
+divider.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+  e.preventDefault()
+  resizeSidebar(Number(divider.getAttribute('aria-valuenow'))+(e.key==='ArrowLeft'?-12:12))
+}
+divider.ondblclick=()=>resizeSidebar(245)
 function fit(el){
   el.style.height='auto'
   el.style.height=el.scrollHeight+'px'
@@ -221,7 +308,7 @@ function show(n){
   scrollTo(0,0)
 }
 function create(){
-  const n={id:id(),title:'',blocks:[block()],updated:Date.now()}
+  const n={id:id(),folder:browsing?current:'',title:'',blocks:[block()],updated:Date.now()}
   notes.push(n);$('search').value='';show(n);save();$('title').focus()
 }
 $('new').onclick=create

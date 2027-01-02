@@ -25,6 +25,26 @@ async function tab(){
 let t=await tab()
 console.log(await t.evaljs('document.body.innerText.slice(0,200)'))
 assert(await t.evaljs('!!navigator.serviceWorker.controller'))
+const keyboard=await t.evaljs(`(()=>{
+ const field=document.querySelector('.text textarea')
+ const type=text=>{
+   field.value=text
+   field.dispatchEvent(new InputEvent('input',{data:' '}))
+ }
+ const press=(target,key,metaKey=false)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,metaKey,cancelable:true}))
+ const result=[]
+ type('* ');result.push(field.value)
+ type('- ');result.push(field.value)
+ type('1. one');press(field,'Enter');result.push(field.value)
+ press(field,'Enter');result.push(field.value)
+ type('ordinary');result.push(press(field,'Enter'))
+ press(field,'Enter',true)
+ result.push(document.querySelectorAll('.text').length)
+ press(document.activeElement,'Backspace')
+ result.push(document.querySelectorAll('.text').length)
+ return result
+})()`)
+assert.deepEqual(keyboard,['• ','• ','1. one\n2. ','1. one\n',true,2,1])
 await t.evaljs(`(()=>{
 const fill=(el,text)=>{el.value=text;el.dispatchEvent(new Event('input'))}
 fill(document.querySelector('#title'),'Smoke test')
@@ -44,10 +64,23 @@ assert.equal(await t.evaljs('document.querySelectorAll(".heading .heading img").
 await t.evaljs(`(()=>{let [a,b]=document.querySelectorAll('.heading .heading .text');let dest=a.getBoundingClientRect();let grip=b.querySelector('.grip');grip.setPointerCapture=()=>{};grip.onpointerdown(new PointerEvent('pointerdown'));grip.onpointermove(new PointerEvent('pointermove',{clientX:dest.right-10,clientY:dest.top+8}));grip.onpointerup()})()`)
 console.log(await t.evaljs('document.querySelectorAll(".pair").length'))
 await sleep(250)
+await t.evaljs("document.querySelector('#filesTab').click()")
+for(const name of ['Course','Week 1']){
+ await t.evaljs(`document.querySelector('#addFolder').click();document.querySelector('#folderName').value='${name}';document.querySelector('#folderForm').requestSubmit()`)
+ await sleep(120)
+}
+assert.equal(await t.evaljs("document.querySelector('#path').textContent"),'Library / Course / Week 1')
+await t.evaljs(`document.querySelector('#move').click()
+document.querySelector('#divider').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`)
+await sleep(200)
 await t.close();web.kill();await sleep(300)
 assert.equal(await fetch(url).catch(()=>false),false)
 t=await tab()
 const check=await t.evaljs(`[document.querySelector('#title').value,document.querySelector('.heading .heading img').naturalWidth,document.querySelector('.pair textarea')?.value]`)
 console.log(check)
 assert.deepEqual(check,['Smoke test',300,'Offline text'])
+assert.deepEqual(await t.evaljs(`[document.querySelector('#list .active').textContent,document.querySelector('aside').offsetWidth,document.querySelector('#path').textContent]`),['Smoke test',257,'Library / Course / Week 1'])
+await t.evaljs("document.querySelector('#up').click();document.querySelector('#up').click();document.querySelector('#move').click()")
+assert.equal(await t.evaljs("document.querySelector('#list .active').textContent"),'Smoke test')
+console.log('Keyboard, folder moves, resizing and offline reopen passed')
 }finally{chrome.kill();web.kill()}

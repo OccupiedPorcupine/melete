@@ -3,7 +3,15 @@
 <title>Melete</title><link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
 <body>
 <aside><div class="line"><strong>Melete</strong><button id="new" title="New note" aria-label="New note">＋</button></div>
+<nav><button id="notesTab">Notes</button><button id="filesTab">Files</button></nav>
+<section id="files" hidden>
+<div class="crumb"><button id="up" aria-label="Parent folder">↑</button><span id="path"></span></div>
+<button id="addFolder">＋ Folder</button>
+<form hidden id="folderForm"><input id="folderName" aria-label="Folder name" required maxlength="80" placeholder="Folder name"><button>Create</button></form>
+<button id="move"></button>
+</section>
 <input type="search" placeholder="Find a note" aria-label="Find a note" id="search"><div id="list"></div><small>ON THIS PAGE</small><div id="outline"></div></aside>
+<div id="divider" role="separator" tabindex="0" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="440"></div>
 <main>
 <header><button id="menu" title="Toggle library" aria-label="Toggle library">☰</button>
 <button data-mode="read" aria-label="Read" title="Read"><svg viewBox="0 0 24 24"><path d="M2 5Q7 3 12 6Q17 3 22 5V20Q17 18 12 21Q7 18 2 20ZM12 6V21"/></svg></button>
