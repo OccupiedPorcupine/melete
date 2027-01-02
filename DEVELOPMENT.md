@@ -16,7 +16,7 @@ Increment the shell cache version in app/sw.js whenever shipped shell files chan
 
 In a Body, Enter inserts a line. Command+Enter (Control+Enter on other keyboards) splits the block. In a text-only Body, start a line with a dash or asterisk and a space for bullets, or a number followed by a period and a space for numbering. Enter on a blank list item ends the list. Backspace or Delete on an empty block removes it, retaining children.
 
-Start a note with Command+Option+N, or Control+Alt+N on other keyboards. It goes to the current folder. A note without a title is listed by its first line of text.
+Start a note with Command+Option+N, or Control+Alt+N on other keyboards. It goes to the current folder. A note without a title is listed by its first line of text. Choose Pin in a note's actions menu to keep it above Recent.
 
 Find a note searches titles, headings and body text. Title matches come first. Matches inside a note show an excerpt and open at that block, or at its folded heading.
 

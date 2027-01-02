@@ -229,6 +229,26 @@ function moveNote(n,folder){
     navigate(folder);$('moveStatus').textContent='Moved to '+path(folder)}
   tx.onabort=()=>{n.folder=original;if(n===note)baseline=structuredClone(n);library();$('moveStatus').textContent='Move failed'}
 }
+// Change one field of a stored note without touching its edit time.
+function mark(n,field,value,done){
+  const original=n[field]
+  const before=structuredClone(n)
+  const set=next=>{
+    if(next===undefined)delete n[field]
+    else n[field]=next
+    if(n===note)baseline=structuredClone(n)
+  }
+  set(value)
+  const after=structuredClone(n)
+  const tx=db.transaction('notes','readwrite')
+  tx.objectStore('notes').put(n)
+  tx.oncomplete=()=>{
+    remember({store:'notes',key:n.id,before,after})
+    library()
+    done?.()
+  }
+  tx.onabort=()=>{set(original);library();$('moveStatus').textContent='Change could not be saved'}
+}
 function invalidMove(item,parent,all=folders){
   const seen=new Set([item.id])
   for(let key=parent;key;){
@@ -316,18 +336,23 @@ function openNote(n){
   show(n)
   $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
 }
+function shortcut(n){
+  const entry=button(noteName(n),()=>openNote(n))
+  entry.dataset.note=n.id
+  entry.title=path(n.folder)
+  entry.classList.toggle('active',n===note)
+  draggable(entry,n)
+  return entry
+}
 function renderRecent(){
-  $('recentBody').replaceChildren()
-  for(const key of recent){
-    const n=notes.find(item=>item.id===key)
-    if(!n)continue
-    const entry=button(noteName(n),()=>openNote(n))
-    entry.dataset.note=n.id
-    entry.title=path(n.folder)
-    entry.classList.toggle('active',n===note)
-    draggable(entry,n)
-    $('recentBody').append(entry)
-  }
+  const found=recent.map(key=>notes.find(n=>n.id===key)).filter(Boolean)
+  $('recentBody').replaceChildren(...found.map(shortcut))
+}
+function renderPinned(){
+  const pins=notes.filter(n=>n.pinned).sort((a,b)=>a.pinned-b.pinned)
+  $('pinned').hidden=!pins.length
+  $('pinned').replaceChildren(...pins.map(shortcut))
+  for(const entry of $('pinned').children)entry.classList.add('star')
 }
 async function renameItem(item,folder,input){
   const name=input.trim()
@@ -387,6 +412,7 @@ function noteRow(n,visible,hit){
   b.dataset.note=n.id
   b.title=path(n.folder)
   b.classList.toggle('active',n===note)
+  b.classList.toggle('star',!!n.pinned)
   draggable(b,n)
   const canOrder=()=>dragging&&dragging!==n&&!findFolder(dragging.id)&&
     (dragging.folder||'')===(n.folder||'')
@@ -420,7 +446,9 @@ function noteRow(n,visible,hit){
   actions.setAttribute('aria-label','Move or reorder '+noteName(n))
   actions.title='Move or reorder'
   row.append(b,actions)
-  bindActions(row,n,{folder:false,label:()=>noteName(n),rename:value=>renameItem(n,false,value),move})
+  bindActions(row,n,{folder:false,label:()=>noteName(n),rename:value=>renameItem(n,false,value),move,extra:[
+    [n.pinned?'Unpin':'Pin',()=>mark(n,'pinned',n.pinned?undefined:Date.now())]
+  ]})
   return row
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
@@ -484,6 +512,7 @@ $('list').onkeydown=e=>{
 }
 function library(){
   $('moveStatus').textContent=''
+  renderPinned()
   renderRecent()
   $('list').replaceChildren()
   const q=$('search').value.trim()

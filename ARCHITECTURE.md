@@ -33,7 +33,7 @@ IndexedDB database `melete` uses schema version 2. Version 1 libraries gain an e
 
 | Store | Key and content |
 | --- | --- |
-| notes | Stable note ID, title, update time, optional folder ID and ordered block tree |
+| notes | Stable note ID, title, update time, optional folder ID, optional pin time and ordered block tree |
 | folders | Stable folder ID, name and parent ID. An empty parent denotes the library root. |
 | images | Stable asset ID mapped to the original binary blob |
 

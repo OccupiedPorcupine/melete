@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Melete</title><link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="outline.css"><link rel="stylesheet" href="actions.css">
+<link rel="stylesheet" href="outline.css"><link rel="stylesheet" href="actions.css"><link rel="stylesheet" href="library.css">
 <body>
 <aside><div class="line"><strong><img src="icon.svg" width="29" height="29" alt="">Melete</strong>
 <section class="create" aria-label="Create">
@@ -9,6 +9,7 @@
 <button id="addFolder" title="New folder" aria-label="New folder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM12 10.5v6M9 13.5h6"/></svg></button>
 </section></div>
 <input type="search" placeholder="Find a note" aria-label="Find a note" id="search">
+<div id="pinned" role="group" aria-label="Pinned notes" hidden></div>
 <section class="panel" id="recentPanel">
 <button class="panelTitle" id="recentToggle" aria-controls="recentBody">Recent</button>
 <div id="recentBody" class="panelBody"></div>

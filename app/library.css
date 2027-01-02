@@ -1,0 +1,6 @@
+/* Pinned notes, the trash, and Read rendering of tasks and links. */
+:root{--pin:#ffda38}
+.light{--pin:#8a6500}
+.star::before{content:'★';margin-right:6px;font-size:11px;color:var(--pin)}
+#pinned:not([hidden]){max-height:min(24vh,170px);overflow:auto;scrollbar-width:thin;font-size:13px;padding-bottom:6px;border-bottom:1px solid var(--rule)}
+#pinned button{padding:6px 10px}

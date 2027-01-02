@@ -8,7 +8,7 @@ function actionButton(label, handler) {
   return button
 }
 
-export function bindActions(row, item, { folder, label: getLabel, rename, addNote, addFolder, move }) {
+export function bindActions(row, item, { folder, label: getLabel, rename, addNote, addFolder, move, extra = [] }) {
   const entry = row.firstElementChild
   const trigger = row.lastElementChild
   const name = folder ? item.name : item.title
@@ -109,6 +109,7 @@ export function bindActions(row, item, { folder, label: getLabel, rename, addNot
     menuItem('New note here', addNote)
     menuItem('New folder here', addFolder)
   }
+  for (const [text, handler] of extra) menuItem(text, handler)
   menuItem(folder ? 'Move' : 'Move or reorder', move)
   row.insertBefore(menu, trigger)
 
