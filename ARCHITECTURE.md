@@ -37,7 +37,7 @@ IndexedDB database `melete` uses schema version 2. Version 1 libraries gain an e
 
 The browser origin and profile own this database. Switching hostnames, ports, profiles or browsers can make the library appear empty. Clearing site data or storage eviction can remove it. Keep one editing tab open at a time. Concurrent writers can overwrite one another. Do not depend on this release as the only copy of important material.
 
-Local storage holds the theme, last note, library view, current folder, sidebar width and manual note order. These are device preferences. Folder membership belongs to note data. Before a manual reorder, notes sort by most recently updated. An active note can move without changing its ID or body. Folder renaming, folder dragging and an expandable tree are still planned in [the sidebar project](https://github.com/OccupiedPorcupine/melete/issues/13).
+Local storage holds the theme, last note, library view, current folder, sidebar width and manual note order. These are device preferences. Folder membership belongs to note data. Before a manual reorder, notes sort by most recently updated. An active note can move without changing its ID or body. Files renders a tree with expanded IDs in local storage. Moving a folder changes only its parent ID after checking for cycles and duplicate names in the same IndexedDB transaction. A Move menu supports keyboard and touch. Renaming and further sidebar changes are tracked in [the sidebar project](https://github.com/OccupiedPorcupine/melete/issues/13).
 
 ## Tree and editing rules
 

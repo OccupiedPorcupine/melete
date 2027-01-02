@@ -99,3 +99,14 @@ dialog select{display:block;width:100%;padding:8px;margin:8px 0 16px;font:inheri
 .mixed{font:19px/1.68 Georgia;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-height:1.68em;caret-color:var(--accent)}
 .mixed img{display:inline-block;max-width:100%;vertical-align:middle;margin:4px;max-height:55vh}
 .arrange .mixed{pointer-events:none}
+#treeTools:not([hidden]),.folderRow{display:flex;align-items:center;font-size:13px}
+aside #treeTools #collapse,aside #list .folderRow button:last-child{width:auto;flex:none;color:var(--muted);font-size:12px}
+aside #list .folderRow button:last-child{width:32px;text-align:center}
+#root{font-weight:600}
+.folderRow .folder{cursor:grab;min-width:0}
+.folder::before{content:'›';display:inline-block;width:12px;margin-right:4px;text-align:center;color:var(--muted);font-size:16px}
+.folder[aria-expanded=true]::before{transform:rotate(90deg)}
+#list .folder[aria-current]{color:var(--accent)}
+.branch{margin-left:15px;border-left:1px solid var(--rule);padding-left:3px}
+.branch:empty,.branch:not(:has(button)){padding:5px 10px;font-size:12px}
+aside button.inside{background:var(--hover);color:var(--accent)}

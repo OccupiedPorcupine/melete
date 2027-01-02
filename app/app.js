@@ -67,7 +67,7 @@ function button(name,action){
   b.onclick=action
   return b
 }
-let browsing=localStorage.libraryView==='files'
+let browsing=localStorage.libraryView!=='notes'
 let current=folders.some(f=>f.id===localStorage.folder)?localStorage.folder:''
 const findFolder=key=>folders.find(f=>f.id===key)
 function path(key){
@@ -75,7 +75,14 @@ function path(key){
   for(let f=findFolder(key);f;f=findFolder(f.parent))parts.unshift(f.name)
   return ['Library',...parts].join(' / ')
 }
+const expanded=new Set(JSON.parse(localStorage.openFolders||'[]'))
+function reveal(key){
+  for(let f=findFolder(key);f;f=findFolder(f.parent))expanded.add(f.id)
+  localStorage.openFolders=JSON.stringify([...expanded])
+}
+if(!localStorage.openFolders)reveal(current)
 function navigate(key){
+  reveal(key)
   current=key
   localStorage.folder=key
   $('search').value=''
@@ -103,40 +110,107 @@ function moveNote(n,folder){
   n.folder=folder
   const tx=db.transaction('notes','readwrite')
   tx.objectStore('notes').put(n)
-  tx.oncomplete=()=>{library();$('moveStatus').textContent='Moved to '+path(folder)}
+  tx.oncomplete=()=>{navigate(folder);$('moveStatus').textContent='Moved to '+path(folder)}
   tx.onabort=()=>{n.folder=original;library();$('moveStatus').textContent='Move failed'}
+}
+function invalidMove(item,parent,all=folders){
+  const seen=new Set([item.id])
+  for(let key=parent;key;){
+    if(seen.has(key))return 'A folder cannot contain itself.'
+    seen.add(key)
+    const ancestor=all.find(f=>f.id===key)
+    if(!ancestor)return 'Destination unavailable.'
+    key=ancestor.parent
+  }
+  if(all.some(f=>f.parent===parent&&f.id!==item.id&&f.name.toLowerCase()===item.name.toLowerCase()))
+    return 'A folder with this name already exists there.'
+}
+function moveFolder(item,parent){
+  if(item.parent===parent)return
+  // Validate against the latest committed hierarchy, including moves from other tabs.
+  const tx=db.transaction('folders','readwrite')
+  const store=tx.objectStore('folders')
+  let next,reason
+  store.getAll().onsuccess=e=>{
+    next=e.target.result
+    const source=next.find(f=>f.id===item.id)
+    reason=source?invalidMove(source,parent,next):'Folder unavailable.'
+    if(reason)return tx.abort()
+    source.parent=parent
+    store.put(source)
+  }
+  tx.onabort=()=>{$('moveStatus').textContent=reason||'Move failed'}
+  tx.oncomplete=()=>{
+    folders.splice(0,folders.length,...next)
+    navigate(parent)
+    if(note.folder)reveal(note.folder)
+    library()
+    $('moveStatus').textContent='Moved to '+path(parent)
+  }
+}
+function draggable(el,item){
+  el.draggable=true
+  el.ondragstart=e=>{
+    dragging=item
+    e.dataTransfer.setData(findFolder(item.id)?'application/x-melete-folder':'application/x-melete-note',item.id)
+    e.dataTransfer.effectAllowed='move'
+  }
+  el.ondragend=()=>{
+    dragging=null
+    document.querySelectorAll('aside .inside,aside .before,aside .after').forEach(x=>x.classList.remove('inside','before','after'))
+  }
 }
 function dropTarget(el,folder){
   el.ondragover=e=>{
     if(!dragging)return
     e.preventDefault()
-    el.classList.add('inside')
+    const reason=findFolder(dragging.id)&&invalidMove(dragging,folder)
+    e.dataTransfer.dropEffect=reason?'none':'move'
+    $('moveStatus').textContent=reason||''
+    el.classList.toggle('inside',!reason)
   }
-  el.ondragleave=()=>el.classList.remove('inside')
+  el.ondragleave=()=>{el.classList.remove('inside');$('moveStatus').textContent=''}
   el.ondrop=e=>{
     el.classList.remove('inside')
     if(!dragging)return
     e.preventDefault()
-    moveNote(dragging,folder)
+    if(findFolder(dragging.id))moveFolder(dragging,folder)
+    else moveNote(dragging,folder)
+    dragging=null
   }
+}
+function moveDialog(item){
+  const folder=findFolder(item.id)
+  $('earlier').parentElement.hidden=!!folder
+  $('actionTitle').textContent=folder?item.name:item.title||'Untitled'
+  const destinations=['',...folders.map(f=>f.id)].filter(key=>!folder||!invalidMove(item,key))
+  $('destination').replaceChildren(...destinations.map(key=>new Option(path(key),key)))
+  $('destination').value=folder?item.parent:item.folder||''
+  $('confirmMove').onclick=()=>{
+    $('noteActions').close()
+    if(folder)moveFolder(item,$('destination').value)
+    else moveNote(item,$('destination').value)
+  }
+  $('noteActions').showModal()
 }
 function noteRow(n,visible){
   const row=document.createElement('div')
   row.className='noteRow'
-  const b=button(n.title||'Untitled',()=>show(n))
+  const b=button(n.title||'Untitled',()=>{
+    reveal(n.folder)
+    if(browsing)navigate(n.folder||'')
+    show(n)
+    $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
+  })
   b.title=path(n.folder)
   b.classList.toggle('active',n===note)
-  b.draggable=true
-  b.ondragstart=e=>{
-    dragging=n
-    e.dataTransfer.setData('application/x-melete-note',n.id)
-    e.dataTransfer.effectAllowed='move'
-  }
-  b.ondragend=()=>{dragging=null}
+  draggable(b,n)
+  const canOrder=()=>dragging&&dragging!==n&&!findFolder(dragging.id)&&
+    (!browsing||(dragging.folder||'')===(n.folder||''))
   const below=e=>e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2
   const clear=()=>row.classList.remove('before','after')
   row.ondragover=e=>{
-    if(!dragging||dragging===n)return
+    if(!canOrder())return
     e.preventDefault()
     clear()
     row.classList.add(below(e)?'after':'before')
@@ -144,7 +218,7 @@ function noteRow(n,visible){
   row.ondragleave=clear
   row.ondrop=e=>{
     clear()
-    if(!dragging)return
+    if(!canOrder())return
     e.preventDefault()
     reorder(dragging,n,below(e))
     dragging=null
@@ -158,11 +232,7 @@ function noteRow(n,visible){
       $(key).disabled=!target
       $(key).onclick=()=>{dialog.close();reorder(n,target,offset>0)}
     }
-    const destinations=['',...folders.map(f=>f.id)]
-    $('destination').replaceChildren(...destinations.map(key=>new Option(path(key),key)))
-    $('destination').value=n.folder||''
-    $('confirmMove').onclick=()=>{dialog.close();moveNote(n,$('destination').value)}
-    dialog.showModal()
+    moveDialog(n)
   })
   actions.setAttribute('aria-label','Move or reorder '+(n.title||'Untitled'))
   actions.title='Move or reorder'
@@ -171,6 +241,58 @@ function noteRow(n,visible){
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
 $('cancelFolder').onclick=()=>$('folderForm').hidden=true
+$('root').onclick=()=>navigate('')
+dropTarget($('root'),'')
+$('collapse').onclick=()=>{expanded.clear();navigate('')}
+function renderBranch(container,key,groups){
+  const {dirs=[],items=[]}=groups.get(key)||{}
+  for(const f of dirs){
+    const row=document.createElement('div')
+    row.className='folderRow'
+    const open=expanded.has(f.id)
+    const entry=button(f.name,()=>{
+      if(open)expanded.delete(f.id)
+      navigate(open?f.parent:f.id)
+      $(entry.id)?.focus()
+    })
+    entry.id='folder-'+f.id
+    entry.className='folder'
+    entry.title=path(f.id)
+    entry.setAttribute('aria-expanded',String(open))
+    if(current===f.id)entry.setAttribute('aria-current','location')
+    draggable(entry,f)
+    dropTarget(entry,f.id)
+    const menu=button('⋯',()=>moveDialog(f))
+    menu.setAttribute('aria-label','Move folder '+f.name)
+    menu.title='Move folder'
+    row.append(entry,menu)
+    container.append(row)
+    if(open){
+      const children=document.createElement('div')
+      children.className='branch'
+      children.setAttribute('role','group')
+      children.setAttribute('aria-labelledby',entry.id)
+      renderBranch(children,f.id,groups)
+      if(!children.childElementCount)children.textContent='Empty folder'
+      container.append(children)
+    }
+  }
+  for(const n of items)container.append(noteRow(n,items))
+}
+$('list').onkeydown=e=>{
+  const el=e.target
+  if(!el.draggable)return
+  const rows=[...$('list').querySelectorAll('[draggable]')]
+  const i=rows.indexOf(el)
+  const open=el.getAttribute('aria-expanded')
+  if(e.key==='ArrowDown')rows[i+1]?.focus()
+  else if(e.key==='ArrowUp')rows[i-1]?.focus()
+  else if(e.key==='ArrowRight'&&open==='false'||e.key==='ArrowLeft'&&open==='true')el.click()
+  else if(e.key==='ArrowLeft')el.closest('.branch')?.previousElementSibling.querySelector('.folder').focus()
+  else if(e.key==='ArrowRight'&&open==='true')el.parentElement.nextElementSibling.querySelector('[draggable]')?.focus()
+  else return
+  e.preventDefault()
+}
 function library(){
   $('moveStatus').textContent=''
   $('notesTab').setAttribute('aria-pressed',String(!browsing))
@@ -185,16 +307,21 @@ function library(){
     $('up').disabled=!current
     $('move').disabled=(note.folder||'')===current
     $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
-    for(const f of folders.filter(f=>f.parent===current).sort((a,b)=>a.name.localeCompare(b.name))){
-      const child=button('▸  '+f.name,()=>navigate(f.id))
-      child.className='folder'
-      dropTarget(child,f.id)
-      $('list').append(child)
-    }
   }
-  const visible=orderedNotes().filter(n=>
-    (!browsing||(n.folder||'')===current)&&n.title.toLowerCase().includes(q))
-  for(const n of visible)$('list').append(noteRow(n,visible))
+  $('treeTools').hidden=!browsing
+  const visible=orderedNotes().filter(n=>n.title.toLowerCase().includes(q))
+  if(!browsing||q){
+    for(const n of visible)$('list').append(noteRow(n,visible))
+  }else{
+    const groups=new Map()
+    function group(key){
+      if(!groups.has(key))groups.set(key,{dirs:[],items:[]})
+      return groups.get(key)
+    }
+    for(const f of [...folders].sort((a,b)=>a.name.localeCompare(b.name)))group(f.parent).dirs.push(f)
+    for(const n of visible)group(n.folder||'').items.push(n)
+    renderBranch($('list'),'',groups)
+  }
   if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
 }
 for(const tab of ['notesTab','filesTab'])$(tab).onclick=()=>{

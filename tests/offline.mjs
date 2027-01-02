@@ -173,6 +173,8 @@ await t.evaljs(`(()=>{
  source.dispatchEvent(new DragEvent('dragend',{dataTransfer}))
 })()`)
 await sleep(180)
+assert.equal(await t.evaljs("document.querySelector('#list .active').title"),'Library / Course')
+await t.evaljs("document.querySelector('#list .folder').click()")
 assert.equal(await t.evaljs("document.querySelector('#list .active')"),null)
 await t.evaljs("document.querySelector('#list .folder').click()")
 assert.equal(await t.evaljs("document.querySelector('#list .active').textContent"),'Smoke test')
@@ -182,6 +184,52 @@ await t.close()
 t=await tab()
 await t.evaljs("document.querySelector('#up').click()")
 assert.deepEqual(await t.evaljs("[...document.querySelectorAll('.noteRow button:first-child')].map(b=>b.textContent)"),['Legacy','Smoke test'])
+// Move a populated branch offline. Check rejection, expansion, recovery and root drops.
+const dragLibrary=async(source,target)=>{
+ await t.evaljs(`(()=>{
+   const find=name=>[...document.querySelectorAll('#list [draggable],#root')].find(b=>b.textContent===name)
+   const from=find('${source}'),to=find('${target}'),dataTransfer=new DataTransfer()
+   const send=(el,type)=>el.dispatchEvent(new DragEvent(type,{dataTransfer,cancelable:true}))
+   send(from,'dragstart')
+   if(to){send(to,'dragover');send(to,'drop')}
+   send(from,'dragend')
+ })()`)
+ await sleep(160)
+}
+const activePath=()=>t.evaljs("document.querySelector('#list .active')?.title")
+await t.evaljs("document.querySelector('#root').click();document.querySelector('#addFolder').click();document.querySelector('#folderName').value='Archive';document.querySelector('#folderForm').requestSubmit()")
+await sleep(160)
+await dragLibrary('Smoke test','Week 1')
+await dragLibrary('Course','Week 1')
+assert.match(await t.evaljs("document.querySelector('#moveStatus').textContent"),/itself/)
+await dragLibrary('Course',null)
+assert.equal(await activePath(),'Library / Course / Week 1')
+await t.evaljs(`(()=>{
+ const put=IDBObjectStore.prototype.put
+ IDBObjectStore.prototype.put=function(...args){
+   if(this.name!=='folders')return put.apply(this,args)
+   IDBObjectStore.prototype.put=put
+   this.transaction.abort()
+ }
+})()`)
+await dragLibrary('Course','Archive')
+assert.equal(await activePath(),'Library / Course / Week 1')
+assert.equal(await t.evaljs("document.querySelector('#moveStatus').textContent"),'Move failed')
+await dragLibrary('Course','Archive')
+await t.close()
+t=await tab()
+assert.equal(await activePath(),'Library / Archive / Course / Week 1')
+await t.evaljs(`document.querySelector('#collapse').click()
+document.querySelector('#search').value='Smoke'
+document.querySelector('#search').dispatchEvent(new Event('input'))
+document.querySelector('#list .active').click()`)
+assert.equal(await activePath(),'Library / Archive / Course / Week 1')
+await dragLibrary('Course','Library')
+assert.equal(await activePath(),'Library / Course / Week 1')
+await t.evaljs(`document.querySelector('.folder').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))`)
+assert.equal(await activePath(),'Library / Course / Week 1')
+await dragLibrary('Smoke test','Library')
+assert.equal(await activePath(),'Library')
 await t.evaljs("document.querySelector('#list .active').click()")
 const split=await t.evaljs(`(()=>{
  const editor=document.querySelector('.mixed')
