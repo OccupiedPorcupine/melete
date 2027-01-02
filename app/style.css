@@ -62,3 +62,4 @@ nav button{flex:1}
   #divider{display:none}
   #search{font-size:16px}
 }
+.line strong{display:flex;align-items:center;gap:9px;font-weight:normal}

@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="13"/><path d="M32 32C0 -30 0 94 32 32S64 94 32 32" stroke="#76adff" stroke-width="3" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Melete</title>
+  <rect width="64" height="64" rx="14" fill="#05070c"/>
+  <defs>
+    <path id="petal" d="M32 33C24 12 27 5 32 5S40 12 32 33Z"/>
+  </defs>
+  <g fill="none" stroke="#87bbff" stroke-width="3.2" stroke-linejoin="round">
+    <use href="#petal"/>
+    <use href="#petal" transform="rotate(72 32 33)"/>
+    <use href="#petal" transform="rotate(144 32 33)"/>
+    <use href="#petal" transform="rotate(216 32 33)"/>
+    <use href="#petal" transform="rotate(288 32 33)"/>
+  </g>
+  <circle cx="32" cy="33" r="3" fill="#fff"/>
+</svg>

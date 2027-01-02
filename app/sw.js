@@ -1,4 +1,4 @@
-const version='melete-shell-4'
+const version='melete-shell-5'
 const assets=['./','index.html','style.css','app.js','icon.svg','manifest.webmanifest']
 self.addEventListener('install',event=>event.waitUntil(caches.open(version).then(cache=>cache.addAll(assets))))
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))

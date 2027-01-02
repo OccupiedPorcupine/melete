@@ -11,8 +11,8 @@ let port=await new Promise(resolve=>chrome.stderr.on('data',data=>{let m=String(
 const url='http://127.0.0.1:18432/'
 const endpoint='http://127.0.0.1:'+port+'/json'
 let id=0
-async function tab(){
- const page=await fetch(endpoint+'/new?'+url,{method:'PUT'}).then(r=>r.json())
+async function tab(path=""){
+ const page=await fetch(endpoint+'/new?'+url+path,{method:'PUT'}).then(r=>r.json())
  const ws=new WebSocket(page.webSocketDebuggerUrl)
  await once(ws,'open')
  const evaljs=expression=>new Promise((resolve,reject)=>{
@@ -22,7 +22,23 @@ async function tab(){
  await sleep(800)
  return {evaljs,close:()=>fetch(endpoint+'/close/'+page.id)}
 }
+// Seed the previous schema in this disposable profile before loading the app.
+const old=await tab('icon.svg')
+await old.evaljs(`new Promise((resolve,reject)=>{
+ const req=indexedDB.open('melete',1)
+ req.onupgradeneeded=()=>{
+   req.result.createObjectStore('images')
+   req.result.createObjectStore('notes',{keyPath:'id'}).put({
+     id:'legacy',title:'Legacy',updated:1,blocks:[{id:'legacyBlock',type:'text',text:'Before upgrade',children:[]}]
+   })
+ }
+ req.onsuccess=()=>{req.result.close();resolve(true)}
+ req.onerror=()=>reject(req.error)
+})`)
+await old.close()
 let t=await tab()
+assert.equal(await t.evaljs("document.querySelector('.text textarea').value"),'Before upgrade')
+await t.evaljs("document.querySelector('#new').click()")
 console.log(await t.evaljs('document.body.innerText.slice(0,200)'))
 assert(await t.evaljs('!!navigator.serviceWorker.controller'))
 const keyboard=await t.evaljs(`(()=>{
@@ -76,6 +92,7 @@ await sleep(200)
 await t.close();web.kill();await sleep(300)
 assert.equal(await fetch(url).catch(()=>false),false)
 t=await tab()
+assert.equal(await t.evaljs("document.querySelector('.line img').naturalWidth>0"),true)
 const check=await t.evaljs(`[document.querySelector('#title').value,document.querySelector('.heading .heading img').naturalWidth,document.querySelector('.pair textarea')?.value]`)
 console.log(check)
 assert.deepEqual(check,['Smoke test',300,'Offline text'])
