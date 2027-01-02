@@ -49,10 +49,6 @@ main{margin-left:var(--library)}
 #divider{position:fixed;top:0;bottom:0;left:calc(var(--library) - 4px);width:9px;z-index:4;cursor:col-resize;touch-action:none}
 #divider:hover,#divider:focus-visible{background:linear-gradient(90deg,transparent 40%,var(--accent) 40% 60%,transparent 60%)}
 .closed #divider{display:none}
-.crumb{display:flex;align-items:center;gap:6px;margin-top:16px;color:var(--muted);overflow-wrap:anywhere}
-#files .crumb button{width:auto}
-#move,#folderName{width:100%;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#folderName{padding:8px;font-size:16px;background:var(--hover)}
 #move,#addFolder,#list{color:var(--muted);font-size:13px}
 #list .folder{color:var(--fg);font-weight:550}
 @media(max-width:800px){
@@ -103,16 +99,6 @@ dialog select{display:block;width:100%;padding:8px;margin:8px 0 16px;font:inheri
 .mixed{font:19px/1.68 Georgia;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-height:1.68em;caret-color:var(--accent)}
 .mixed img{display:inline-block;max-width:100%;vertical-align:middle;margin:4px;max-height:55vh}
 .arrange .mixed{pointer-events:none}
-#treeTools:not([hidden]),.folderRow{display:flex;align-items:center;font-size:13px}
-aside #treeTools #collapse,aside #list .folderRow > button:last-child{width:auto;flex:none;color:var(--muted);font-size:12px}
-aside #list .folderRow > button:last-child{width:32px;text-align:center}
-#root{font-weight:600}
-.folderRow .folder{cursor:grab;min-width:0}
-.folder::before{content:'›';display:inline-block;width:12px;margin-right:4px;text-align:center;color:var(--muted);font-size:16px}
-.folder[aria-expanded=true]::before{transform:rotate(90deg)}
-#list .folder[aria-current]{color:var(--accent)}
-.branch{margin-left:15px;border-left:1px solid var(--rule);padding-left:3px}
-.branch:empty,.branch:not(:has(button)){padding:5px 10px;font-size:12px}
 aside button.inside{background:var(--hover);color:var(--accent)}
 
 .arrange article{position:relative}
@@ -136,10 +122,6 @@ aside #search{margin:3px 0 6px;padding:8px}
 #explorerBody,#outlineBody{flex:1}
 #panelSplit{height:11px;cursor:row-resize;touch-action:none;background:linear-gradient(transparent 45%,var(--rule) 45% 55%,transparent 55%)}
 #panelSplit:hover,#panelSplit:focus-visible{background:linear-gradient(transparent 40%,var(--accent) 40% 60%,transparent 60%)}
-#files .crumb{margin:0;font-size:12px}
-#files .crumb:has(#up:disabled),#move:disabled{display:none}
-#files #move{font-size:12px;color:var(--accent)}
-#folderForm input{max-width:100%}
 #treeTools{position:sticky;top:0;background:var(--bg);z-index:1}
 #list{padding-bottom:12px}
 @media(max-width:800px){#panelSplit{height:18px}.panelTitle{padding-block:10px}}

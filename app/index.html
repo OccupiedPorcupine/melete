@@ -16,12 +16,18 @@
 <section class="panel" id="explorerPanel">
 <button class="panelTitle" id="explorerToggle" aria-controls="explorerBody">Explorer</button>
 <div id="explorerBody" class="panelBody">
-<div id="treeTools"><button id="root" title="Library root">Library</button><button id="collapse">Collapse all</button></div>
-<section id="files">
-<div class="crumb"><button id="up" aria-label="Parent folder">↑</button><span id="path"></span></div>
-<form hidden id="folderForm"><input id="folderName" aria-label="Folder name" required maxlength="80" placeholder="Folder name"><button>Create</button><button type="button" id="cancelFolder">Cancel</button></form>
-<button id="move"></button>
-</section>
+<div id="treeTools">
+<button id="root" title="Library root"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16m5-16v16m4-15 6 15"/></svg>Library</button>
+<button id="up" aria-label="Parent folder" title="Parent folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+<button id="move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17h10V6H10M3 12h12m-4-4 4 4-4 4"/></svg></button>
+<button id="collapse" aria-label="Collapse all folders" title="Collapse all folders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 5 5 5-5M7 20l5-5 5 5"/></svg></button>
+</div>
+<span id="path" hidden></span>
+<form hidden id="folderForm">
+<input id="folderName" aria-label="Folder name" required maxlength="80" placeholder="New folder" autocomplete="off">
+<button aria-label="Create folder" title="Create folder (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></button>
+<button type="button" id="cancelFolder" aria-label="Cancel" title="Cancel (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+</form>
 <div id="moveStatus" role="status"></div><div id="list"></div>
 </div></section>
 <div id="panelSplit" tabindex="0" role="separator" aria-label="Resize Explorer and Outline" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="80"></div>

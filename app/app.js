@@ -397,15 +397,22 @@ function noteRow(n,visible){
   return row
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
-$('cancelFolder').onclick=()=>$('folderForm').hidden=true
+function cancelFolder(){
+  $('folderForm').hidden=true
+  const target=$('folder-'+current)||$('addFolder')
+  target.focus()
+}
+$('cancelFolder').onclick=cancelFolder
 $('root').onclick=()=>navigate('')
 dropTarget($('root'),'')
 $('collapse').onclick=()=>{expanded.clear();navigate('')}
-function renderBranch(container,key,groups){
+function renderBranch(container,key,groups,accent){
   const {dirs=[],items=[]}=groups.get(key)||{}
-  for(const f of dirs){
+  for(const [index,f] of dirs.entries()){
+    const hue=accent??[344,280,230,185,55,25][index%6]
     const row=document.createElement('div')
     row.className='folderRow'
+    row.style.setProperty('--hue',hue)
     const open=expanded.has(f.id)
     const entry=button(f.name,()=>{
       if(open)expanded.delete(f.id)
@@ -421,7 +428,8 @@ function renderBranch(container,key,groups){
     dropTarget(entry,f.id)
     const menu=button('⋯',()=>moveDialog(f))
     menu.setAttribute('aria-label','Move folder '+f.name)
-    menu.title='Move folder'
+    menu.dataset.count=groups.get(f.id)?.count||0
+    menu.title='Folder actions'
     row.append(entry,menu)
     bindActions(row,f,{
       folder:true,rename:value=>renameItem(f,true,value),move:()=>moveDialog(f),
@@ -434,8 +442,8 @@ function renderBranch(container,key,groups){
       children.className='branch'
       children.setAttribute('role','group')
       children.setAttribute('aria-labelledby',entry.id)
-      renderBranch(children,f.id,groups)
-      if(!children.childElementCount)children.textContent='Empty folder'
+      children.style.setProperty('--hue',hue)
+      renderBranch(children,f.id,groups,hue)
       container.append(children)
     }
   }
@@ -458,27 +466,39 @@ $('list').onkeydown=e=>{
 function library(){
   $('moveStatus').textContent=''
   renderRecent()
+  // Park the reusable input before replacing the tree that contains it.
+  const form=$('folderForm')
+  if($('list').contains(form))$('list').before(form)
+  form.hidden=true
   $('list').replaceChildren()
   const q=$('search').value.trim().toLowerCase()
   $('path').textContent=path(current)
   $('new').title='New note in '+path(current)
   $('addFolder').title='New folder in '+path(current)
-  dropTarget($('path'),current)
+  $('root').title='Library root · Current location: '+path(current)
   dropTarget($('up'),findFolder(current)?.parent||'')
   $('up').disabled=!current
   $('move').disabled=(note.folder||'')===current
-  $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
+  $('move').title='Move “'+(note.title||'Untitled')+'” to '+path(current)
+  $('move').setAttribute('aria-label',$('move').title)
   const visible=orderedNotes().filter(n=>n.title.toLowerCase().includes(q))
   if(q){
     for(const n of visible)$('list').append(noteRow(n,visible))
   }else{
     const groups=new Map()
     function group(key){
-      if(!groups.has(key))groups.set(key,{dirs:[],items:[]})
+      if(!groups.has(key))groups.set(key,{dirs:[],items:[],count:0})
       return groups.get(key)
     }
     for(const f of [...folders].sort((a,b)=>a.name.localeCompare(b.name)))group(f.parent).dirs.push(f)
     for(const n of visible)group(n.folder||'').items.push(n)
+    function countNotes(key){
+      const branch=group(key)
+      branch.count=branch.items.length
+      for(const f of branch.dirs)branch.count+=countNotes(f.id)
+      return branch.count
+    }
+    countNotes('')
     renderBranch($('list'),'',groups)
   }
   if(!$('list').childElementCount)$('list').textContent=q?'No matching notes':'Empty folder'
@@ -488,13 +508,17 @@ $('move').onclick=()=>moveNote(note,current)
 $('addFolder').onclick=startFolder
 function startFolder(){
   expandPanel('explorer')
-  $('explorerBody').scrollTop=0
+  navigate(current)
+  const parent=current?$('folder-'+current).parentElement.nextElementSibling:$('list')
+  if(!parent.childElementCount)parent.replaceChildren()
+  parent.prepend($('folderForm'))
   $('folderName').setCustomValidity('')
   $('folderForm').hidden=false
   $('folderName').value=''
-  $('folderName').focus()
+  $('folderName').focus({preventScroll:true})
+  $('folderForm').scrollIntoView({block:'nearest'})
 }
-$('folderName').onkeydown=e=>{if(e.key==='Escape')$('folderForm').hidden=true}
+$('folderName').onkeydown=e=>{if(e.key==='Escape')cancelFolder()}
 $('folderName').oninput=e=>e.target.setCustomValidity('')
 $('folderForm').onsubmit=e=>{
   e.preventDefault()

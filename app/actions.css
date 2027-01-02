@@ -71,3 +71,47 @@ aside #list .rowMenu > button {
 }
 
 .rowShortcut svg { width: 15px; stroke-linecap: round; }
+
+/* Explorer rows share a baseline and one guide per level. */
+#treeTools,.folderRow,#folderForm:not([hidden]){display:flex;align-items:center}
+#treeTools{gap:2px;color:var(--muted);padding-bottom:3px}
+aside #treeTools button,aside #folderForm button{
+  display:grid;place-items:center;flex:none;width:26px;height:26px;padding:0
+}
+aside #treeTools button:disabled{display:none}
+aside #treeTools #root{display:flex;gap:7px;width:auto;flex:1;padding-left:4px;color:var(--fg);font-weight:550}
+#treeTools svg,#folderForm svg{width:16px;stroke-linecap:round}
+#list{--ink:74%;--sat:.14;--tint:oklch(var(--ink) var(--sat) var(--hue,245));scroll-margin-top:32px}
+.light #list{--ink:45%;--sat:.135}
+.folderRow,.branch{--tint:oklch(var(--ink) var(--sat) var(--hue))}
+.branch{margin-left:11px;padding-left:5px;border-left:1px solid color-mix(in srgb,var(--tint) 25%,var(--rule))}
+.folderRow,.noteRow{border-radius:5px;min-height:27px;scroll-margin-top:32px}
+#list [draggable]{padding:4px 5px 4px 23px;line-height:19px;cursor:grab;font-size:13px}
+#list .folder{position:relative;color:var(--tint);font-weight:530}
+.folder::before{
+  content:'';position:absolute;left:8px;top:calc(50% - 3px);width:5px;height:5px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.82
+}
+.folder[aria-expanded=true]::before{transform:rotate(45deg)}
+#list [data-library-item]:is(:hover,:focus-within){background:var(--hover)}
+#list [data-library-item]:has(> .active){background:color-mix(in srgb,var(--tint) 10%,var(--bg))}
+#list [data-library-item] > .active{background:transparent;color:var(--fg)}
+#list .folder[aria-current]{background:color-mix(in srgb,var(--tint) 8%,transparent)}
+aside #list [data-library-item] > button:last-child{width:27px;flex:none;padding:4px 0;text-align:center;color:var(--muted)}
+@media(hover:hover) and (pointer:fine){
+  #list .noteRow:not(:hover,:focus-within)>button:last-child{opacity:0}
+  aside #list .folderRow:not(:hover,:focus-within)>button:last-child{font-size:0}
+  .folderRow:not(:hover,:focus-within)>button:last-child::after{
+    content:attr(data-count);font:11px system-ui;font-variant-numeric:tabular-nums;color:var(--tint)
+  }
+}
+#folderForm{scroll-margin:34px 0 5px;margin:2px 1px;gap:1px;border:1px solid var(--tint);border-radius:6px;background:var(--bg)}
+#folderName{width:0;min-width:0;flex:1;outline:none;padding:5px 0 5px 8px;font-size:13px;color:var(--fg)}
+aside #folderForm button{color:var(--muted)}
+aside #folderForm button[type=submit],aside #folderForm button:first-of-type{color:var(--tint)}
+@media(pointer:coarse){
+  #folderName{font-size:16px}
+  aside #list [data-library-item] > button:last-child,aside #folderForm button,aside #treeTools button{width:38px;min-height:40px}
+  #list [draggable]{min-height:40px}
+}
+@media(prefers-reduced-motion:no-preference){.folder::before{transition:transform .14s ease-out}}
