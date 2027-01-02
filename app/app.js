@@ -3,6 +3,7 @@ import {renderOutline,updateOutline} from './outline.js'
 import {bindActions} from './actions.js'
 import {caretAfter,readRuns,splitRuns,storeRuns} from './inline.js'
 import {searchNotes} from './search.js'
+import {noteName} from './notes.js'
 const $ = id => document.getElementById(id)
 if ('serviceWorker' in navigator) {
   const worker=navigator.serviceWorker
@@ -147,9 +148,13 @@ document.addEventListener('keydown',e=>{
   replay(e.shiftKey)
 })
 function save(field){
-  const revision=++serial
   note.updated=Date.now()
   trackNote(field)
+  if(!note.title.trim())refreshName()
+  store()
+}
+function store(){
+  const revision=++serial
   $('status').textContent='Saving…'
   const tx=db.transaction(['notes','images'],'readwrite')
   const pending=[...unsaved]
@@ -166,6 +171,11 @@ function button(name,action){
   b.textContent=name
   b.onclick=action
   return b
+}
+// An untitled note is named by its text. Update its rows without rebuilding the sidebar.
+function refreshName(){
+  const name=noteName(note)
+  for(const entry of document.querySelectorAll('[data-note="'+note.id+'"]'))entry.firstChild.data=name
 }
 let recent=JSON.parse(localStorage.recentNotes||'[]')
 let current=folders.some(f=>f.id===localStorage.folder)?localStorage.folder:''
@@ -289,7 +299,7 @@ function dropTarget(el,folder){
 function moveDialog(item){
   const folder=findFolder(item.id)
   $('earlier').parentElement.hidden=!!folder
-  $('actionTitle').textContent=folder?item.name:item.title||'Untitled'
+  $('actionTitle').textContent=folder?item.name:noteName(item)
   const destinations=['',...folders.map(f=>f.id)].filter(key=>!folder||!invalidMove(item,key))
   $('destination').replaceChildren(...destinations.map(key=>new Option(path(key),key)))
   $('destination').value=folder?item.parent:item.folder||''
@@ -311,7 +321,8 @@ function renderRecent(){
   for(const key of recent){
     const n=notes.find(item=>item.id===key)
     if(!n)continue
-    const entry=button(n.title||'Untitled',()=>openNote(n))
+    const entry=button(noteName(n),()=>openNote(n))
+    entry.dataset.note=n.id
     entry.title=path(n.folder)
     entry.classList.toggle('active',n===note)
     draggable(entry,n)
@@ -357,7 +368,7 @@ async function renameItem(item,folder,input){
 function noteRow(n,visible,hit){
   const row=document.createElement('div')
   row.className='noteRow'
-  const b=button(n.title||'Untitled',()=>{
+  const b=button(noteName(n),()=>{
     openNote(n)
     if(hit){
       const found=document.getElementById(hit.block)
@@ -373,6 +384,7 @@ function noteRow(n,visible,hit){
     excerpt.append(hit.excerpt[0],mark,hit.excerpt[2])
     b.append(excerpt)
   }
+  b.dataset.note=n.id
   b.title=path(n.folder)
   b.classList.toggle('active',n===note)
   draggable(b,n)
@@ -397,7 +409,6 @@ function noteRow(n,visible,hit){
   const actions=button('⋯',null)
   const move=()=>{
     const dialog=$('noteActions')
-    $('actionTitle').textContent=n.title||'Untitled'
     const i=visible.indexOf(n)
     for(const [key,offset] of [['earlier',-1],['later',1]]){
       const target=visible[i+offset]
@@ -406,10 +417,10 @@ function noteRow(n,visible,hit){
     }
     moveDialog(n)
   }
-  actions.setAttribute('aria-label','Move or reorder '+(n.title||'Untitled'))
+  actions.setAttribute('aria-label','Move or reorder '+noteName(n))
   actions.title='Move or reorder'
   row.append(b,actions)
-  bindActions(row,n,{folder:false,rename:value=>renameItem(n,false,value),move})
+  bindActions(row,n,{folder:false,label:()=>noteName(n),rename:value=>renameItem(n,false,value),move})
   return row
 }
 $('cancelMove').onclick=()=>$('noteActions').close()
@@ -483,7 +494,7 @@ function library(){
   dropTarget($('up'),findFolder(current)?.parent||'')
   $('up').disabled=!current
   $('move').disabled=(note.folder||'')===current
-  $('move').textContent='Move “'+(note.title||'Untitled')+'” here'
+  $('move').textContent='Move “'+noteName(note)+'” here'
   const {titles:visible,inside}=searchNotes(orderedNotes(),q)
   if(q){
     for(const n of visible)$('list').append(noteRow(n,visible))
@@ -833,7 +844,14 @@ function create(){
   $('list').querySelector('.active')?.scrollIntoView({block:'nearest'})
   $('title').focus()
 }
-$('new').onclick=create
+$('new').onclick=()=>create()
+// Browsers keep Command+N, and Option+N alone types an accent on a Mac.
+document.addEventListener('keydown',e=>{
+  if(e.code!=='KeyN'||!e.altKey||e.shiftKey||e.metaKey===e.ctrlKey||e.repeat)return
+  if(e.isComposing||e.getModifierState('AltGraph')||gesture||document.querySelector('dialog[open]'))return
+  e.preventDefault()
+  create()
+})
 $('search').oninput=()=>{expandPanel('explorer');library();$('explorerBody').scrollTop=0}
 $('title').oninput=()=>{note.title=$('title').value;fit($('title'));save('title');library()}
 $('title').onfocus=()=>{selected=null}

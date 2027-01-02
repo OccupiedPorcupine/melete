@@ -8,11 +8,11 @@ function actionButton(label, handler) {
   return button
 }
 
-export function bindActions(row, item, { folder, rename, addNote, addFolder, move }) {
+export function bindActions(row, item, { folder, label: getLabel, rename, addNote, addFolder, move }) {
   const entry = row.firstElementChild
   const trigger = row.lastElementChild
   const name = folder ? item.name : item.title
-  const label = name || 'Untitled'
+  const label = getLabel?.() || name || 'Untitled'
   const key = (folder ? 'folder-' : 'note-') + item.id
   row.dataset.libraryItem = key
   const currentEntry = () => document.querySelector(

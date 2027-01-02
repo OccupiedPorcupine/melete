@@ -405,4 +405,23 @@ await click('#menu')
 await click('.folderRow > button:last-child')
 assert.equal(await t.evaljs("document.querySelector('.rowMenu:popover-open').getBoundingClientRect().right<=innerWidth"),true)
 console.log('Offline sidebar panels, rename, creation, outline, and phone-width drawer passed')
+// Everyday writing. Each check starts from a new note made with the shortcut.
+await t.viewport(1400,1100)
+const newNote=()=>t.evaljs(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyN',key:'Dead',metaKey:true,altKey:true,bubbles:true,cancelable:true}))`)
+const write=text=>t.evaljs(`(()=>{
+ const field=document.querySelector('#blocks textarea')
+ field.focus()
+ field.value=${JSON.stringify(text)}
+ field.dispatchEvent(new Event('input'))
+})()`)
+const names=()=>t.evaljs("['#list .active','#recentBody .active'].map(s=>document.querySelector(s).textContent)")
+assert.equal(await newNote(),false)
+assert.deepEqual(await names(),['Untitled','Untitled'])
+await write('- \n- Buy graph paper\nlater')
+assert.deepEqual(await names(),['Buy graph paper','Buy graph paper'])
+assert.equal(await title(),'')
+await write('')
+assert.deepEqual(await names(),['Untitled','Untitled'])
+await write('Shopping')
+await sleep(100)
 }finally{chrome.kill();web.kill()}

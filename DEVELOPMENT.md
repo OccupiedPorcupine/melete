@@ -8,13 +8,15 @@ Select Write and create a chapter. Press Enter in a chapter to create a section.
 
 Run `node tests/offline.mjs` from the project root on macOS with Chrome, Node 25 and Python 3. The smoke test uses a temporary Chrome profile and local port 18432. It simulates paste and layout handlers, closes the tab and reopens the notebook after stopping the server.
 
-Run `node tests/search.mjs` for the search checks. It needs only Node.
+Run `node tests/search.mjs` and `node tests/notes.mjs` for the checks that need only Node.
 
 Increment the shell cache version in app/sw.js whenever shipped shell files change.
 
 ### Writing and organizing
 
 In a Body, Enter inserts a line. Command+Enter (Control+Enter on other keyboards) splits the block. In a text-only Body, start a line with a dash or asterisk and a space for bullets, or a number followed by a period and a space for numbering. Enter on a blank list item ends the list. Backspace or Delete on an empty block removes it, retaining children.
+
+Start a note with Command+Option+N, or Control+Alt+N on other keyboards. It goes to the current folder. A note without a title is listed by its first line of text.
 
 Find a note searches titles, headings and body text. Title matches come first. Matches inside a note show an excerpt and open at that block, or at its folded heading.
 
