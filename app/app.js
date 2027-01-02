@@ -50,6 +50,40 @@ const folders=await request(db.transaction('folders').objectStore('folders').get
 const notes=await request(db.transaction('notes').objectStore('notes').getAll())
 let note,mode='write',selected,serial=0
 const unsaved=new Map(), urls=new Map()
+// Blank drafts are a writing surface, not library records. Be conservative
+// about unfamiliar fields so newer attachment types survive older clients.
+function blankDraft(n){
+  const empty=b=>['heading','pair','text'].includes(b.type)&&
+    Object.keys(b).every(k=>['id','type','text','children','section','folded','parts'].includes(k))&&
+    !b.text?.trim()&&!b.parts?.length&&b.children.every(empty)
+  return !n.title.trim()&&Object.keys(n).every(k=>['id','title','blocks','updated','folder'].includes(k))&&
+    n.blocks.every(empty)
+}
+function persistNote(store,n,previous){
+  if(!blankDraft(n))return store.put(n)
+  // Do not discard a newer version written by another open tab.
+  const expected=previous?.updated
+  store.get(n.id).onsuccess=e=>{
+    const saved=e.target.result
+    if(saved&&(blankDraft(saved)||saved.updated===expected))store.delete(n.id)
+  }
+}
+function leaveDraft(next){
+  if(note===next||!blankDraft(note))return
+  const draft=note
+  notes.splice(notes.indexOf(draft),1)
+  recent=recent.filter(key=>key!==draft.id)
+  const tx=db.transaction('notes','readwrite')
+  persistNote(tx.objectStore('notes'),draft)
+  tx.onabort=()=>{$('status').textContent='Could not discard draft'}
+  const last=past.at(-1)
+  if(last?.store==='notes'&&last.key===draft.id&&!last.before){
+    past.pop()
+    historyButtons()
+  }else{
+    remember({store:'notes',key:draft.id,before:structuredClone(draft),returnTo:next.id})
+  }
+}
 // Session history holds changed records only. Image blobs stay in IndexedDB.
 const past=[],future=[]
 let baseline
@@ -119,7 +153,8 @@ function replay(redo=false){
   if(change.store!=='order'){
     const tx=db.transaction(change.store,'readwrite')
     const target=tx.objectStore(change.store)
-    if(value)target.put(value)
+    if(value&&change.store==='notes')persistNote(target,value,redo?change.before:change.after)
+    else if(value)target.put(value)
     else target.delete(change.key)
     const ticket=++serial
     $('status').textContent='Saving…'
@@ -147,13 +182,14 @@ document.addEventListener('keydown',e=>{
 })
 function save(field){
   const revision=++serial
+  const previous=baseline
   note.updated=Date.now()
   trackNote(field)
   $('status').textContent='Saving…'
   const tx=db.transaction(['notes','images'],'readwrite')
   const pending=[...unsaved]
   for(const [key,file] of pending)tx.objectStore('images').put(file,key)
-  tx.objectStore('notes').put(note)
+  persistNote(tx.objectStore('notes'),note,previous)
   tx.oncomplete=()=>{
     for(const [key] of pending)unsaved.delete(key)
     if(serial===revision)$('status').textContent='Saved locally'
@@ -212,7 +248,7 @@ function moveNote(n,folder){
   const after=structuredClone(n)
   if(n===note)baseline=after
   const tx=db.transaction('notes','readwrite')
-  tx.objectStore('notes').put(n)
+  persistNote(tx.objectStore('notes'),n)
   tx.oncomplete=()=>{
     remember({store:'notes',key:n.id,before,after})
     navigate(folder);$('moveStatus').textContent='Moved to '+path(folder)}
@@ -300,6 +336,7 @@ function moveDialog(item){
   $('noteActions').showModal()
 }
 function openNote(n){
+  leaveDraft(n)
   expandPanel('explorer')
   navigate(n.folder||'')
   show(n)
@@ -830,6 +867,13 @@ function show(n){
 }
 function create(){
   expandPanel('explorer')
+  if(note&&blankDraft(note)){
+    $('search').value=''
+    moveNote(note,current)
+    show(note)
+    $('title').focus()
+    return
+  }
   const n={id:id(),folder:current,title:'',blocks:[block()],updated:Date.now()}
   const returnTo=note?.id
   notes.push(n);$('search').value='';show(n)
